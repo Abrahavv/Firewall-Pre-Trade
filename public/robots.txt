@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /api/swap
-Sitemap: https://firewall-pretrade.vercel.app/sitemap.xml
+Sitemap: https://firewall-pre-trade.vercel.app/sitemap.xml

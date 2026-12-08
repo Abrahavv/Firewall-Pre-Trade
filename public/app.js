@@ -835,14 +835,23 @@ function renderEquitySimulator(verdict) {
     return seed / 4294967296;
   };
 
-  // Empirical Solana cohort mix (live + dead pools from data/cohorts.json)
-  const mixedCohorts = [
-    { w: 0.22, p: 0.926, liq: 1_200_000, winR: 0.14, lossR: 0.22 }, // Mature RWA / Bluechip
-    { w: 0.23, p: 0.74, liq: 180_000, winR: 0.24, lossR: 0.45 },   // Mid-Seasoned
-    { w: 0.22, p: 0.62, liq: 60_000, winR: 0.30, lossR: 0.65 },    // Young Emerging
-    { w: 0.18, p: 0.46, liq: 22_000, winR: 0.38, lossR: 0.85 },    // Fresh Launch (VETOED by Firewall)
-    { w: 0.15, p: 0.18, liq: 7_500, winR: 0.45, lossR: 0.95 }      // Illiquid Trap (VETOED by Firewall)
-  ];
+  // Empirical Solana cohorts calibrated directly from CoinGecko Analyst Megafilter (data/cohorts.json)
+  const lpFeeRate = Number(verdict.survival.dexLpFeeBps || 30) / 10_000;
+  const empiricalCohorts = Array.isArray(verdict.survival.cohorts) && verdict.survival.cohorts.length > 0
+    ? verdict.survival.cohorts
+    : [];
+  const totalSamples = Math.max(1, empiricalCohorts.reduce((s, c) => s + Number(c.samplePools || 0), 0));
+  const mixedCohorts = empiricalCohorts.map((c) => {
+    const p = Math.max(0.01, Math.min(0.99, Number(c.survivalPct || 0) / 100));
+    const liq = Math.max(2500, Number(c.medianReserveUsd || 10000));
+    return {
+      w: Number(c.samplePools || 1) / totalSamples,
+      p,
+      liq,
+      winR: p >= 0.85 ? 0.14 : p >= 0.7 ? 0.24 : 0.36,
+      lossR: p >= 0.85 ? 0.22 : p >= 0.7 ? 0.55 : 0.92
+    };
+  });
 
   const pickCohort = () => {
     if (mode === 'current') {
@@ -877,24 +886,24 @@ function renderEquitySimulator(verdict) {
     const c = pickCohort();
     const outcome = rand() < c.p;
 
-    // 1. Unprotected Trader: Fixed 25% bankroll sizing, ignores survival floor & 1% AMM cap
+    // 1. Unprotected Trader: Fixed 25% bankroll sizing, ignores survival floor & 1% AMM cap (+30bps LP fee)
     if (eqRaw > 1) {
       const rawSize = eqRaw * 0.25;
-      const rawImpact = rawSize / (c.liq / 2 + rawSize);
+      const rawImpact = rawSize / (c.liq / 2 + rawSize) + lpFeeRate;
       const rawPnl = outcome
         ? rawSize * (c.winR - rawImpact)
         : -rawSize * Math.min(1, c.lossR + rawImpact);
       eqRaw = Math.max(0, eqRaw + rawPnl);
     }
 
-    // 2. Firewall Pre-Trade Trader: Veto if p < 55% or L < $15K; else min(10% B, Quarter-Kelly, 1% L)
+    // 2. Firewall Pre-Trade Trader: Veto if p < 55% or L < $15K; else min(10% B, Quarter-Kelly, 1% L) (+30bps LP fee)
     if (c.vetoed) {
       vetoedCount++;
     } else if (eqFw > 1) {
       const kCap = eqFw * Math.min(0.1, Math.max(0.02, (c.p - 0.5) * 0.28));
       const aCap = c.liq * 0.01;
       const fwSize = Math.min(kCap, aCap);
-      const fwImpact = fwSize / (c.liq / 2 + fwSize);
+      const fwImpact = fwSize / (c.liq / 2 + fwSize) + lpFeeRate;
       const fwPnl = outcome
         ? fwSize * (c.winR - fwImpact)
         : -fwSize * Math.min(1, c.lossR + fwImpact);
@@ -1065,7 +1074,10 @@ function renderVerdict(v) {
   }
 
   $('chipRiskTier').textContent = `TIER: ${v.survival.riskTier}`;
-  $('cohortStatsFoot').textContent = `${v.survival.cohortLabel} (${v.survival.deadPools} dead pools accounted)`;
+  const sampleNote = v.survival.totalUniquePoolsSampled
+    ? ` · CoinGecko Megafilter (${v.survival.totalUniquePoolsSampled.toLocaleString('en-US')} real pools)`
+    : '';
+  $('cohortStatsFoot').textContent = `${v.survival.cohortLabel} (${v.survival.deadPools} dead pools${sampleNote})`;
   $('chipBindingBrake').textContent = `BRAKE: ${v.bindingBrake}`;
 
   renderAssetChart(tok.ohlcv, tok);
@@ -1079,7 +1091,7 @@ function renderVerdict(v) {
       <tr class="${row.status === 'ALLOWED' ? 'clickable' : ''}" ${row.status === 'ALLOWED' ? 'tabindex="0" role="button"' : ''} data-clip="${row.sizeUsd}">
         <td>${esc(fmtUsd(row.sizeUsd))}${row.isCap ? '<span class="badge-cap">S_MAX</span>' : ''}</td>
         <td>${row.poolSharePct.toFixed(2)}%</td>
-        <td class="${row.impactPct > 1.96 ? 'neg' : 'pos'}">${row.impactPct.toFixed(2)}%</td>
+        <td class="${row.impactPct > 1.96 ? 'neg' : 'pos'}">${row.impactPct.toFixed(2)}% <span class="muted">(+${(row.lpFeePct ?? 0.3).toFixed(2)}%)</span></td>
         <td class="${row.status === 'ALLOWED' ? 'pos' : 'neg'}">${esc(row.status)}</td>
       </tr>`
     )

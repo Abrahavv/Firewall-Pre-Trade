@@ -5,9 +5,10 @@
 | | |
 | --- | --- |
 | **Track** | Long Tail: Trading & Financial Markets with CoinGecko Data |
+| **Live App** | **https://firewall-pre-trade.vercel.app/** |
 | **Built by** | **TargetsFi** (`targetsfi`) · *Simple targets, efficient returns.* |
 | **Coverage** | **4 Auto-Rotating Live Liquidity Agent Profiles** (*Backpack Perp*, *AMM 1% + TWAP*, *Stonks*, *Thin Pool Veto*) · **34 Curated Solana Assets** (`17` xStocks, `7` Backpack Securities incl. Pre-IPO, `6` Stonks, `4` Treasuries & Gold) + **Any Solana Base58 Mint** |
-| **CoinGecko Layer** | **CoinGecko Analyst Pro Onchain API** (server-side only, public fallback): Chunked `tokens/multi`, Token Top Pools, Token Security Info, `24H`/`72H`/`7D` Base & Quote-Token OHLCV & Universal Pool Search |
+| **CoinGecko Layer** | **CoinGecko Analyst Pro Onchain API** (server-side only, public fallback): **Analyst `pools/megafilter` Empirical Calibration (`1,218` real Solana pools)**, Chunked `tokens/multi`, Token Top Pools, Token Security Info, `24H`/`72H`/`7D` Base & Quote-Token OHLCV & Universal Pool Search |
 | **Risk Engine** | **Exact `BigInt` Cents & Basis Points** (`0` IEEE-754 drift · `2,000` randomized fuzz invariants · Quarter-Kelly `0.25 f*` · Discrete Almgren-Chriss TWAP · `100`-Trade Anti-Survivorship Equity Simulator) |
 | **Architecture** | **Zero-Build** (`0 npm install`, pure Node 18+ ESM + Vanilla HTML/CSS/Pure SVG + Vercel Functions) |
 | **Solana Layer** | **Wallet Standard** (`Phantom`, `Solflare`, `Backpack`, `Brave`) + **Server-Enforced Jupiter Swap v1 Gate** (`HTTP 403` on breach) + **Direct Solscan Token & Pool Verification** + **Free Devnet Memo Proof** |
@@ -33,10 +34,24 @@ cp .env.example .env
 #     24H/72H/7D S_max invariance, Matrix===Evaluate parity, 403 cap enforcement, UI & anti-leak scan)
 node tests/verify.mjs
 
-# 3. Launch the zero-build server (0 npm install required)
+# 3. Optional: re-calibrate data/cohorts.json live from CoinGecko Analyst megafilter (1,200+ real Solana pools)
+npm run calibrate
+
+# 4. Launch the zero-build server (0 npm install required)
 node server.mjs
-# Open http://localhost:3000
+# Open http://localhost:3000 (or live at https://firewall-pre-trade.vercel.app/)
 ```
+
+### Live Interface Screenshots
+
+#### 1. Live Liquidity Agent Profiles, Aevo Command Selector & 34-Asset Sortable Matrix
+![Live Liquidity Agent & 34-Asset Matrix](docs/screenshots/01-agent-matrix.png)
+
+#### 2. Mandatory S_max Audit, 5 Fail-Closed Gates, 30 bps Fee + Slippage Ladder, Price Chart & 100-Trade Equity Curve
+![Risk Audit, Quantitative Charts & Anti-Survivorship Equity Curve](docs/screenshots/02-audit-charts.png)
+
+#### 3. Thin Pool Fail-Closed VETO ($0.00 Cap) & Physically Capped Solana Execution (`Test 403 Breach`)
+![Fail-Closed VETO & Server-Enforced 403 Execution](docs/screenshots/03-veto-execution.png)
 
 ### Before vs. After (Generic Trading Terminals vs. Firewall Pre-Trade)
 
@@ -107,11 +122,12 @@ flowchart LR
 
 All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) with `x-cg-pro-api-key` read from environment variables (automatic graceful fallback to CoinGecko's public onchain API, zero client leaks), protected by singleflight promise coalescing, bounded LRU caches (`45s` token / `5m` OHLCV / `10m` info), a `40 req/min` per-IP FIFO rate limiter, and upstream `429` circuit-breaker backoff:
 
-1. **Chunked Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Automatically chunks the 34-asset catalog into `<= 30`-mint batches, fetching live USD prices, `decimals`, 24h volumes, and primary pool reserves.
-2. **Single-Token Deep Pool Context (`/onchain/networks/solana/tokens/{mint}?include=top_pools`):** Resolves multi-pool seasoned age (preventing false vetoes on mature assets like `XAUt0` after pool rotation) and detects `base_token` vs. `quote_token` orientation.
-3. **Token Security & Distribution (`/onchain/networks/solana/tokens/{mint}/info`):** Fetches honeypot flags, mint/freeze authorities, GeckoTerminal trust score, top-10 holder concentration, and official token icons.
-4. **Timeframe-Invariant Base & Quote OHLCV (`/onchain/networks/solana/pools/{pool}/ohlcv/{unit}?aggregate={a}&limit={l}&token={base|quote}`):** Powers `24H` (`15m`), `72H` (`1h`), and `7D` (`4h`) charts while anchoring realized 1-hour volatility ($\sigma_{1\text{h}} = \sigma_{\Delta t}/\sqrt{\Delta t}$) to the canonical `72h` series so zooming never alters $S_{\max}$.
-5. **Universal Solana SPL & Token-2022 Search (`/onchain/search/pools?query={q}&network=solana&page=1`):** Discovers any Solana token across both `base_token` and `quote_token` sides.
+1. **Analyst Exclusive `pools/megafilter` Cohort Calibration (`/onchain/pools/megafilter?networks=solana&sort=pool_created_at_desc`):** Run via [`scripts/calibrate-cohorts.mjs`](scripts/calibrate-cohorts.mjs) (`npm run calibrate`) across **1,218 real Solana pools** (zero synthetic numbers), producing a strictly monotonic empirical survival curve (`97.50%` → `95.65%` → `87.50%` → `79.17%` → `72.46%` → `0.00%`) with verifiable live and dead pool addresses stored in [`data/cohorts.json`](data/cohorts.json). Every slippage ladder, TWAP schedule, and 100-Trade Equity Curve explicitly models **30 bps Solana AMM LP fee + $x \cdot y = k$ execution impact**.
+2. **Chunked Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Automatically chunks the 34-asset catalog into `<= 30`-mint batches, fetching live USD prices, `decimals`, 24h volumes, and primary pool reserves.
+3. **Single-Token Deep Pool Context (`/onchain/networks/solana/tokens/{mint}?include=top_pools`):** Resolves multi-pool seasoned age (preventing false vetoes on mature assets like `XAUt0` after pool rotation) and detects `base_token` vs. `quote_token` orientation.
+4. **Token Security & Distribution (`/onchain/networks/solana/tokens/{mint}/info`):** Fetches honeypot flags, mint/freeze authorities, GeckoTerminal trust score, top-10 holder concentration, and official token icons.
+5. **Timeframe-Invariant Base & Quote OHLCV (`/onchain/networks/solana/pools/{pool}/ohlcv/{unit}?aggregate={a}&limit={l}&token={base|quote}`):** Powers `24H` (`15m`), `72H` (`1h`), and `7D` (`4h`) charts while anchoring realized 1-hour volatility ($\sigma_{1\text{h}} = \sigma_{\Delta t}/\sqrt{\Delta t}$) to the canonical `72h` series so zooming never alters $S_{\max}$.
+6. **Universal Solana SPL & Token-2022 Search (`/onchain/search/pools?query={q}&network=solana&page=1`):** Discovers any Solana token across both `base_token` and `quote_token` sides.
 
 ---
 
@@ -151,7 +167,11 @@ Firewall Pre-Trade/
 ├── package.json             # ESM scripts (`npm start`, `npm test`)
 ├── .env.example             # Server-only COINGECKO_API_KEY & SOLANA_DEVNET_RPC_URL template
 ├── data/
-│   └── cohorts.json         # Calibrated Anti-Survivorship live vs. dead Solana pool cohorts
+│   └── cohorts.json         # Empirical Solana cohorts calibrated from 1,218 CoinGecko Megafilter pools
+├── scripts/
+│   └── calibrate-cohorts.mjs# Reproducible CoinGecko Analyst megafilter calibration script (`npm run calibrate`)
+├── docs/
+│   └── screenshots/         # Live application screenshots for GitHub & submission review
 ├── api/
 │   ├── evaluate.js          # GET/POST /api/evaluate -> S_max verdict, OHLCV, TWAP & audit trace
 │   ├── matrix.js            # GET /api/matrix -> 34-asset matrix + 4 Live Liquidity Agent profiles
@@ -193,10 +213,10 @@ node server.mjs
 
 ```html
 <!-- NVIDIA xStock (NVDAx) · $25,000 Bankroll -->
-<img src="http://localhost:3000/api/card.svg?mint=Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh&bankroll=25000" alt="Firewall Pre-Trade NVDAx Verdict" width="1200" height="630" />
+<img src="https://firewall-pre-trade.vercel.app/api/card.svg?mint=Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh&bankroll=25000" alt="Firewall Pre-Trade NVDAx Verdict" width="1200" height="630" />
 
 <!-- SanDisk xStock (SNDKx) · Thin Pool Fail-Closed VETO ($0.00 Cap) -->
-<img src="http://localhost:3000/api/card.svg?mint=Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj&bankroll=10000" alt="Firewall Pre-Trade SNDKx VETO" width="1200" height="630" />
+<img src="https://firewall-pre-trade.vercel.app/api/card.svg?mint=Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj&bankroll=10000" alt="Firewall Pre-Trade SNDKx VETO" width="1200" height="630" />
 ```
 
 ---

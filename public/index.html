@@ -11,14 +11,16 @@
   <meta name="theme-color" content="#07080a" />
   <meta name="robots" content="index, follow" />
   <meta name="description" content="Anti-survivorship pre-trade firewall for Solana SPL, Token-2022 xStocks &amp; Backpack Securities perps. Converts CoinGecko live &amp; dead pool cohorts into a deterministic BigInt S_max cap + TWAP split before Jupiter execution." />
+  <link rel="canonical" href="https://firewall-pre-trade.vercel.app/" />
+  <meta property="og:url" content="https://firewall-pre-trade.vercel.app/" />
   <meta property="og:title" content="Firewall Pre-Trade · Anti-Survivorship Risk Gate for Solana" />
-  <meta property="og:description" content="Exact BigInt S_max cap + 34-asset Solana xStocks, Backpack Securities &amp; Stonks Matrix + CoinGecko Charts + Almgren-Chriss TWAP." />
+  <meta property="og:description" content="Exact BigInt S_max cap + 34-asset Solana xStocks, Backpack Securities &amp; Stonks Matrix + CoinGecko Megafilter Calibration + Almgren-Chriss TWAP." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://firewall-pretrade.vercel.app/TargesFi%20Logo.png" />
+  <meta property="og:image" content="https://firewall-pre-trade.vercel.app/TargesFi%20Logo.png" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Firewall Pre-Trade · Anti-Survivorship Risk Gate for Solana" />
   <meta name="twitter:description" content="Simple targets, efficient returns. Deterministic BigInt S_max cap for Solana xStocks, Backpack Securities &amp; crypto pools powered by CoinGecko API." />
-  <meta name="twitter:image" content="https://firewall-pretrade.vercel.app/TargesFi%20Logo.png" />
+  <meta name="twitter:image" content="https://firewall-pre-trade.vercel.app/TargesFi%20Logo.png" />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -88,7 +90,9 @@
           <div class="partner-logos">
             <img src="/Solana.svg" alt="Solana" class="logo-solana" />
             <span class="brand-sep" aria-hidden="true">×</span>
-            <img src="/coingeko.svg" alt="CoinGecko API" class="logo-cg" />
+            <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer" title="Data powered by CoinGecko API" class="cg-attr-link">
+              <img src="/coingeko.svg" alt="CoinGecko API" class="logo-cg" />
+            </a>
           </div>
           <span class="lean-badge mono">✓ EXACT BIGINT · 2,000+ FUZZ INVARIANTS VERIFIED</span>
         </div>
@@ -207,7 +211,7 @@
         </table>
       </div>
       <div class="panel-foot tiny muted">
-        <span>Data powered by CoinGecko API (Onchain `tokens/multi` + Security + 1h Vol) + Backpack Exchange Perps</span>
+        <span>Data powered by <a class="attr-link" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko API</a> (Onchain `tokens/multi` + Security + 1h Vol) + Backpack Exchange Perps</span>
         <span class="mono" id="matrixMetaFoot">Bankroll: $25,000</span>
       </div>
     </section>
@@ -263,10 +267,10 @@
           <article class="panel">
             <div class="panel-head">
               <div>
-                <span class="eyebrow">CONSTANT-PRODUCT (x·y=k) SLIPPAGE LADDER</span>
-                <p class="tiny muted panel-sub">Click or press Enter on any ALLOWED clip size to load into executor</p>
+                <span class="eyebrow">CONSTANT-PRODUCT (x·y=k) SLIPPAGE &amp; FEE LADDER</span>
+                <p class="tiny muted panel-sub">Assumes 30 bps Solana AMM LP fee + x·y=k execution impact · Click any ALLOWED clip</p>
               </div>
-              <span class="chip mono tiny">α = 100 bps (≤1.96% impact)</span>
+              <span class="chip mono tiny">α = 100 bps · 30 bps LP fee</span>
             </div>
             <div class="table-wrap">
               <table class="data-table mono">
@@ -274,7 +278,7 @@
                   <tr>
                     <th>Clip Size</th>
                     <th>Pool Share</th>
-                    <th>Exec Impact</th>
+                    <th>Impact + 30bps Fee</th>
                     <th>Firewall Gate</th>
                   </tr>
                 </thead>
@@ -349,7 +353,7 @@
           <div class="panel-head">
             <div>
               <span class="eyebrow">ANTI-SURVIVORSHIP EQUITY CURVE · 100-TRADE RUIN SIMULATOR</span>
-              <p class="tiny muted panel-sub">Deterministic replay: Fixed 25% Unprotected Sizing vs. Firewall Pre-Trade (BigInt S<sub>max</sub> + p &lt; 55% Veto + 1% AMM Cap)</p>
+              <p class="tiny muted panel-sub">Calibrated to live CoinGecko Megafilter cohorts · Includes 30 bps DEX LP fee + x·y=k slippage on every trade</p>
             </div>
             <div class="chart-toolbar">
               <div class="seg-group" id="equityScenarioToggle" role="tablist" aria-label="Equity simulation regime">
@@ -384,7 +388,7 @@
                   <th>Schedule (K)</th>
                   <th>Clip Size</th>
                   <th>Duration</th>
-                  <th>Exp. Slippage</th>
+                  <th>Slippage + 30bps Fee</th>
                   <th>95% Timing VaR</th>
                   <th>Risk-Adj Cost</th>
                 </tr>
@@ -505,7 +509,7 @@
     <footer class="footer">
       <div class="footer-left">
         <span class="mono tiny">FIREWALL PRE-TRADE · TARGETSFI</span>
-        <span class="tiny muted">· Data powered by CoinGecko API · Backpack Securities · Solscan · Solana Memo &amp; Jupiter</span>
+        <span class="tiny muted">· Data powered by <a class="attr-link" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">CoinGecko API</a> · Backpack Securities · Solscan · Solana Memo &amp; Jupiter</span>
       </div>
       <div class="footer-right tiny muted">
         <span>Deterministic mathematical risk filter for research &amp; pre-trade safety. Not financial advice.</span>
@@ -513,6 +517,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=11"></script>
+  <script type="module" src="/app.js?v=12"></script>
 </body>
 </html>

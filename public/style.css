@@ -202,7 +202,11 @@ html, body {
 .partner-caption { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--text-muted); }
 .partner-logos { display: inline-flex; align-items: center; gap: 10px; }
 .logo-solana { height: 18px; width: auto; }
-.logo-cg { height: 22px; width: auto; }
+.logo-cg { height: 22px; width: auto; display: block; }
+.cg-attr-link { display: inline-flex; align-items: center; text-decoration: none; opacity: 0.95; }
+.cg-attr-link:hover { opacity: 1; }
+.attr-link, .attr-link:visited { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
+.attr-link:hover { color: var(--pos); }
 .brand-sep { color: var(--text-muted); font-family: var(--font-mono); }
 
 .lean-badge {

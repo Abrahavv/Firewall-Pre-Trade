@@ -26,6 +26,8 @@ console.log('=== Firewall Pre-Trade Anti-Survivorship · Automated Verification 
 
 // 1. Cohorts, Base58 Validation & Exact Decimal-to-BigInt Cents Conversion (Zero IEEE-754 Drift)
 assert.ok(COHORTS_DATA.cohorts.length >= 6, 'Must define at least 6 empirical survival cohorts');
+assert.equal(COHORTS_DATA.version, '2.0.0-empirical', 'Cohorts must be empirically calibrated via CoinGecko megafilter');
+assert.ok(COHORTS_DATA.totalUniquePoolsSampled >= 500, 'Empirical calibration must sample >= 500 real Solana pools');
 for (const p of LIVE_PRESETS) {
   assert.ok(isValidSolanaMint(p.mint), `Preset ${p.id} must have valid Base58 Solana mint`);
 }
@@ -358,7 +360,8 @@ assert.ok(!appTxt.includes('<linearGradient'), 'Monochromatic Aevo skill forbids
 assert.ok(!cssTxt.includes('#38bdf8') && !cssTxt.includes('#14f195'), 'Monochromatic Aevo skill forbids neon cyan/mint accents');
 assert.ok(appTxt.includes('https://solscan.io/token/'), 'Frontend must wire direct Solscan token links');
 assert.ok(htmlTxt.includes('id="btnTestBreach"') && htmlTxt.includes('id="equitySvg"') && htmlTxt.includes('class="sortable-th"'), 'UI must include Test 403 Breach, Equity Curve Simulator & Sortable Matrix headers');
-console.log('✓ [7/8] UI viewBox geometry, Solscan links, 403 Breach, Equity Curve & Aevo rules verified');
+assert.ok(htmlTxt.includes('https://www.coingecko.com/en/api'), 'UI must include official clickable CoinGecko API attribution link');
+console.log('✓ [7/8] UI viewBox geometry, Solscan links, CoinGecko attribution, 403 Breach & Equity Curve verified');
 
 // 8. Strict Anti-Leak Secret Scan
 let envKey = '';
@@ -374,6 +377,7 @@ const filesToScan = [
   'README.md',
   'package.json',
   'data/cohorts.json',
+  'scripts/calibrate-cohorts.mjs',
   'lib/coingecko.mjs',
   'lib/riskEngine.mjs',
   'lib/jupiter.mjs',

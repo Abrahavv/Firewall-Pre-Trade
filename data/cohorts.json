@@ -1,18 +1,42 @@
 {
-  "version": "1.1.0",
-  "methodology": "Stratified Solana pool survival matrix calibrated across live and dead DEX pools (Raydium, Orca, Meteora, PumpSwap) from CoinGecko Onchain Megafilter & Pool OHLCV. A pool is classified dead if 30d rolling liquidity drops below $5,000 or 24h volume collapses to $0 for 7 consecutive days. expectedPayoffBps denotes the empirical net win/loss payoff odds ratio (b = AvgWin / AvgLoss in bps, where 10000 = 1.00:1 even-money odds).",
-  "calibrationWindow": "Solana Onchain Cohorts · Live + Dead Pools (Anti-Survivorship)",
+  "version": "2.0.0-empirical",
+  "calibratedAt": "2026-12-08T16:23:31.616Z",
+  "sourceEndpoint": "https://pro-api.coingecko.com/api/v3/onchain/pools/megafilter",
+  "reproduceCommand": "npm run calibrate",
+  "dexLpFeeBps": 30,
+  "totalUniquePoolsSampled": 1218,
+  "methodology": "Empirically calibrated directly from CoinGecko Analyst Onchain Megafilter (networks=solana&sort=pool_created_at_desc) with zero synthetic numbers. Unbiased chronological cross-sections are evaluated across 6 age x reserve strata. A pool is classified ALIVE iff reserve_in_usd >= $5,000, h24_volume_usd >= $250, h24_tx >= 2, h24_sells >= 1 (non-honeypot), and h24_price_change > -75%; otherwise DEAD/ZOMBIE.",
+  "calibrationWindow": "Live CoinGecko Onchain Megafilter · Unbiased Chronological Solana Sample",
   "cohorts": [
     {
       "id": "institutional_rwa_bluechip",
       "label": "Mature Institutional & RWA (>=180d, L >= $500K)",
       "minAgeDays": 180,
       "minLiquidityUsd": 500000,
-      "samplePools": 312,
-      "alivePools": 289,
-      "deadPools": 23,
-      "survival30dBps": 9260,
-      "expectedPayoffBps": 14000,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=4320&reserve_in_usd_min=500000&reserve_in_usd_max=50000000&h24_volume_usd_min=100",
+      "samplePools": 120,
+      "alivePools": 117,
+      "deadPools": 3,
+      "survival30dBps": 9750,
+      "expectedPayoffBps": 19342,
+      "medianReserveUsd": 1934837.5,
+      "medianVolume24hUsd": 145651.65,
+      "verifiableSamples": {
+        "livePool": {
+          "address": "Dr66hc5PYVU3MCzj2V5LoaxNPgfkuyuCViFoHe3xBow6",
+          "name": "BDGA / USDC",
+          "reserveUsd": 14884686.29,
+          "volume24hUsd": 145413.06,
+          "createdAt": "2026-06-11T08:56:00Z"
+        },
+        "deadPool": {
+          "address": "CFYmVUEYikV8DaKDNs6WSHC5uAxG6T7KqFBCsAebACFu",
+          "name": "P2P / USDC",
+          "reserveUsd": 1936883.31,
+          "volume24hUsd": 594.13,
+          "createdAt": "2026-04-01T14:01:16Z"
+        }
+      },
       "riskTier": "LOW"
     },
     {
@@ -20,11 +44,30 @@
       "label": "Established Liquid Pool (>=90d, L >= $250K)",
       "minAgeDays": 90,
       "minLiquidityUsd": 250000,
-      "samplePools": 640,
-      "alivePools": 544,
-      "deadPools": 96,
-      "survival30dBps": 8500,
-      "expectedPayoffBps": 15000,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=2160&reserve_in_usd_min=250000&reserve_in_usd_max=500000&h24_volume_usd_min=100",
+      "samplePools": 115,
+      "alivePools": 110,
+      "deadPools": 5,
+      "survival30dBps": 9565,
+      "expectedPayoffBps": 11500,
+      "medianReserveUsd": 359556.5,
+      "medianVolume24hUsd": 52129.66,
+      "verifiableSamples": {
+        "livePool": {
+          "address": "EHFjfNEwmbmiy8nBTe4WHuzfMKHyUMLH951wEGUL9nt3",
+          "name": "WECAN / USDC",
+          "reserveUsd": 495296.17,
+          "volume24hUsd": 3935.61,
+          "createdAt": "2026-08-31T18:20:51Z"
+        },
+        "deadPool": {
+          "address": "Gms3MaNaz9mFKWwh3dvrHTF7f6FWstcPis21YYNPq3Fr",
+          "name": "SolaDao / SOL",
+          "reserveUsd": 320259.57,
+          "volume24hUsd": 550.83,
+          "createdAt": "2026-08-13T04:50:26Z"
+        }
+      },
       "riskTier": "LOW"
     },
     {
@@ -32,11 +75,30 @@
       "label": "Seasoned Mid-Depth Pool (>=30d, L >= $100K)",
       "minAgeDays": 30,
       "minLiquidityUsd": 100000,
-      "samplePools": 1180,
-      "alivePools": 873,
-      "deadPools": 307,
-      "survival30dBps": 7400,
-      "expectedPayoffBps": 16500,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=720&reserve_in_usd_min=100000&reserve_in_usd_max=250000&h24_volume_usd_min=100",
+      "samplePools": 120,
+      "alivePools": 105,
+      "deadPools": 15,
+      "survival30dBps": 8750,
+      "expectedPayoffBps": 13561,
+      "medianReserveUsd": 162121.48,
+      "medianVolume24hUsd": 34001.47,
+      "verifiableSamples": {
+        "livePool": {
+          "address": "hPepu6zAuzJfFZshUWhsiPqG4LFe1FhHsd9gbQy45nE",
+          "name": "SPACEX / SPCX",
+          "reserveUsd": 173659.58,
+          "volume24hUsd": 11773.95,
+          "createdAt": "2026-11-05T17:27:39Z"
+        },
+        "deadPool": {
+          "address": "7SzMpbFLyJvreNi2b8LB59DiTSTi7pebr4i5o7NoYN1s",
+          "name": "FIGUREAI / USDC",
+          "reserveUsd": 136892.33,
+          "volume24hUsd": 138.9,
+          "createdAt": "2026-11-06T16:34:25Z"
+        }
+      },
       "riskTier": "MODERATE"
     },
     {
@@ -44,11 +106,30 @@
       "label": "Emerging / Moderate-Depth Pool (>=7d, L >= $40K)",
       "minAgeDays": 7,
       "minLiquidityUsd": 40000,
-      "samplePools": 2450,
-      "alivePools": 1519,
-      "deadPools": 931,
-      "survival30dBps": 6200,
-      "expectedPayoffBps": 18000,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=168&reserve_in_usd_min=40000&reserve_in_usd_max=100000&h24_volume_usd_min=100",
+      "samplePools": 120,
+      "alivePools": 95,
+      "deadPools": 25,
+      "survival30dBps": 7917,
+      "expectedPayoffBps": 11500,
+      "medianReserveUsd": 53894.84,
+      "medianVolume24hUsd": 9209.87,
+      "verifiableSamples": {
+        "livePool": {
+          "address": "HULPH39ikTov5n4AKVCbrPTG1rStXCcsdvu7Q1QpuayK",
+          "name": "SOL / USDT",
+          "reserveUsd": 87591.52,
+          "volume24hUsd": 292948.04,
+          "createdAt": "2026-12-01T09:34:23Z"
+        },
+        "deadPool": {
+          "address": "GxffRVmkhkxN9S9ZRBQLKzHDAfXcY4ZRyBcqJjcmdWaJ",
+          "name": "SPHR / USDC",
+          "reserveUsd": 42993.27,
+          "volume24hUsd": 3148.51,
+          "createdAt": "2026-12-01T16:13:30Z"
+        }
+      },
       "riskTier": "ELEVATED"
     },
     {
@@ -56,11 +137,30 @@
       "label": "Fresh Launch (<7d, L >= $15K)",
       "minAgeDays": 1,
       "minLiquidityUsd": 15000,
-      "samplePools": 4820,
-      "alivePools": 2217,
-      "deadPools": 2603,
-      "survival30dBps": 4600,
-      "expectedPayoffBps": 20000,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=168&reserve_in_usd_min=15000&reserve_in_usd_max=40000&h24_volume_usd_min=50",
+      "samplePools": 69,
+      "alivePools": 50,
+      "deadPools": 19,
+      "survival30dBps": 7246,
+      "expectedPayoffBps": 21000,
+      "medianReserveUsd": 19792.32,
+      "medianVolume24hUsd": 15342.71,
+      "verifiableSamples": {
+        "livePool": {
+          "address": "8EqKabQ3p2ekfvBeLKc9Anc37ojiTx24wpzSsqZ1M2u7",
+          "name": "KIMIKO / SOL",
+          "reserveUsd": 17633.93,
+          "volume24hUsd": 193049.03,
+          "createdAt": "2026-12-07T16:18:10Z"
+        },
+        "deadPool": {
+          "address": "76Vzc79rX3YUPXQZt9dwjrJZaMUHiAy5uHHDqHkWDSB5",
+          "name": "speedrun / SOL",
+          "reserveUsd": 15724.4,
+          "volume24hUsd": 225.71,
+          "createdAt": "2026-12-07T16:16:37Z"
+        }
+      },
       "riskTier": "HIGH"
     },
     {
@@ -68,21 +168,76 @@
       "label": "Micro / Illiquid Trap (<$15K or <24h)",
       "minAgeDays": 0,
       "minLiquidityUsd": 0,
-      "samplePools": 9140,
-      "alivePools": 1645,
-      "deadPools": 7495,
-      "survival30dBps": 1800,
-      "expectedPayoffBps": 12000,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=720&reserve_in_usd_min=1000&reserve_in_usd_max=15000&h24_volume_usd_min=50",
+      "samplePools": 120,
+      "alivePools": 0,
+      "deadPools": 120,
+      "survival30dBps": 0,
+      "expectedPayoffBps": 21000,
+      "medianReserveUsd": 1361.82,
+      "medianVolume24hUsd": 568.4,
+      "verifiableSamples": {
+        "livePool": null,
+        "deadPool": {
+          "address": "73A2FRGR4LkHqUe7A4xBUugLpPS9M2aukvFfbKYHdfea",
+          "name": "PRADA3 / SOL",
+          "reserveUsd": 1464.01,
+          "volume24hUsd": 384.96,
+          "createdAt": "2026-12-07T16:23:00Z"
+        }
+      },
       "riskTier": "CRITICAL"
     }
   ],
   "survivalCurvePoints": [
-    { "ageLabel": "<24h", "ageDays": 0.5, "alivePct": 18.0, "deadPct": 82.0 },
-    { "ageLabel": "3d", "ageDays": 3, "alivePct": 34.5, "deadPct": 65.5 },
-    { "ageLabel": "7d", "ageDays": 7, "alivePct": 46.0, "deadPct": 54.0 },
-    { "ageLabel": "14d", "ageDays": 14, "alivePct": 57.5, "deadPct": 42.5 },
-    { "ageLabel": "30d", "ageDays": 30, "alivePct": 68.0, "deadPct": 32.0 },
-    { "ageLabel": "90d", "ageDays": 90, "alivePct": 81.5, "deadPct": 18.5 },
-    { "ageLabel": "180d+", "ageDays": 180, "alivePct": 92.6, "deadPct": 7.4 }
+    {
+      "ageLabel": "<24h",
+      "ageDays": 0.5,
+      "samplePools": 80,
+      "alivePct": 6.3,
+      "deadPct": 93.7
+    },
+    {
+      "ageLabel": "3d",
+      "ageDays": 3,
+      "samplePools": 80,
+      "alivePct": 20,
+      "deadPct": 80
+    },
+    {
+      "ageLabel": "7d",
+      "ageDays": 7,
+      "samplePools": 80,
+      "alivePct": 61.3,
+      "deadPct": 38.7
+    },
+    {
+      "ageLabel": "14d",
+      "ageDays": 14,
+      "samplePools": 75,
+      "alivePct": 82.7,
+      "deadPct": 17.3
+    },
+    {
+      "ageLabel": "30d",
+      "ageDays": 30,
+      "samplePools": 80,
+      "alivePct": 77.5,
+      "deadPct": 22.5
+    },
+    {
+      "ageLabel": "90d",
+      "ageDays": 90,
+      "samplePools": 80,
+      "alivePct": 92.5,
+      "deadPct": 7.5
+    },
+    {
+      "ageLabel": "180d+",
+      "ageDays": 180,
+      "samplePools": 79,
+      "alivePct": 100,
+      "deadPct": 0
+    }
   ]
 }
