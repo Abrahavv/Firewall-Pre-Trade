@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firewall Pre-Trade · Anti-Survivorship Risk Gate for Solana xStocks &amp; Crypto by TargetsFi</title>
+  <link rel="icon" type="image/png" href="/TargesFi%20Logo.png" />
+  <link rel="shortcut icon" type="image/png" href="/TargesFi%20Logo.png" />
+  <link rel="apple-touch-icon" href="/TargesFi%20Logo.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#07080a" />
+  <meta name="robots" content="index, follow" />
+  <meta name="description" content="Anti-survivorship pre-trade firewall for Solana SPL, Token-2022 xStocks &amp; Backpack Securities perps. Converts CoinGecko live &amp; dead pool cohorts into a deterministic BigInt S_max cap + TWAP split before Jupiter execution." />
+  <meta property="og:title" content="Firewall Pre-Trade · Anti-Survivorship Risk Gate for Solana" />
+  <meta property="og:description" content="Exact BigInt S_max cap + 34-asset Solana xStocks, Backpack Securities &amp; Stonks Matrix + CoinGecko Charts + Almgren-Chriss TWAP." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://firewall-pretrade.vercel.app/TargesFi%20Logo.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Firewall Pre-Trade · Anti-Survivorship Risk Gate for Solana" />
+  <meta name="twitter:description" content="Simple targets, efficient returns. Deterministic BigInt S_max cap for Solana xStocks, Backpack Securities &amp; crypto pools powered by CoinGecko API." />
+  <meta name="twitter:image" content="https://firewall-pretrade.vercel.app/TargesFi%20Logo.png" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Firewall Pre-Trade",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Web",
+      "description": "Anti-survivorship pre-trade risk firewall for Solana SPL, Token-2022 xStocks and Backpack Securities pools powered by CoinGecko API."
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css?v=10" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Top 3-Zone Aevo Obsidian Header -->
+    <nav class="utility-bar" aria-label="Primary navigation">
+      <div class="utility-left">
+        <a href="#" class="brand-link">
+          <img src="/TargesFi%20Logo.png" alt="TargetsFi" class="logo-targes-sm" />
+          <span class="utility-brand">TARGETSFI</span>
+        </a>
+        <span class="status-pill" id="apiStatusPill">
+          <span class="status-dot" id="apiStatusDot" aria-hidden="true"></span>
+          <span id="apiStatusText">LIVE</span>
+        </span>
+      </div>
+
+      <div class="nav-capsule" aria-label="Section links">
+        <a href="#rwa-matrix" class="nav-link">Markets</a>
+        <a href="#firewall-main" class="nav-link">Risk Audit</a>
+        <a href="#infofi-charts" class="nav-link">Charts &amp; TWAP</a>
+        <a href="#execution-panel" class="nav-link">Execute</a>
+      </div>
+
+      <div class="utility-right">
+        <span id="updated-at" class="mono muted tiny hide-sm">SYNCING...</span>
+        <button class="btn btn-xs btn-primary" id="connectWalletBtn" type="button">Connect Wallet</button>
+        <div class="wallet-connected" id="walletConnectedBox" hidden>
+          <button class="btn btn-xs wallet-addr-btn" id="walletAddrBtn" type="button" title="Click to copy address">
+            <img id="walletActiveIcon" class="wallet-mini-icon" alt="" hidden />
+            <span id="walletAddrText" class="mono">--</span>
+          </button>
+          <button class="btn btn-xs btn-danger-ghost" id="disconnectWalletBtn" type="button">Disconnect</button>
+        </div>
+        <a class="icon-btn" href="https://x.com/targetsfi" target="_blank" rel="noopener noreferrer" aria-label="TargetsFi on X" title="TargetsFi on X">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        </a>
+      </div>
+    </nav>
+
+    <!-- Institutional Masthead -->
+    <header class="masthead">
+      <div class="masthead-left">
+        <div class="masthead-kicker">
+          <span class="eyebrow-inline">ANTI-SURVIVORSHIP PRE-TRADE FIREWALL · XSTOCKS &amp; BACKPACK SECURITIES</span>
+          <span class="by-badge">by TargetsFi</span>
+        </div>
+        <h1 class="masthead-title">Firewall Pre-Trade</h1>
+        <p class="masthead-sub">
+          Simple targets, efficient returns. Transforms CoinGecko live &amp; dead Solana pool cohorts and live Backpack Securities perp basis into a mandatory BigInt cap (S<sub>max</sub>) with Almgren-Chriss TWAP splitting — physically blocking ruinous or illiquid swaps before you sign.
+        </p>
+        <div class="partner-strip">
+          <span class="partner-caption">DATA POWERED BY</span>
+          <div class="partner-logos">
+            <img src="/Solana.svg" alt="Solana" class="logo-solana" />
+            <span class="brand-sep" aria-hidden="true">×</span>
+            <img src="/coingeko.svg" alt="CoinGecko API" class="logo-cg" />
+          </div>
+          <span class="lean-badge mono">✓ EXACT BIGINT · 2,000+ FUZZ INVARIANTS VERIFIED</span>
+        </div>
+      </div>
+      <div class="masthead-actions">
+        <button class="btn btn-primary" id="btn-share-x" type="button">
+          <img src="/xcom.svg" alt="" class="icon-x icon-x-dark" aria-hidden="true" />Share Verdict on X
+        </button>
+        <a class="btn" id="btn-open-svg" href="/api/card.svg" target="_blank" rel="noopener">Verdict SVG ↗</a>
+        <a class="btn" href="#execution-panel">Capped Swap ↓</a>
+      </div>
+    </header>
+
+    <!-- 4 Dynamic Agent-Driven Risk Profiles -->
+    <section class="presets-strip" aria-label="Dynamic Agent Risk Profiles">
+      <div class="presets-head">
+        <div class="presets-title-row">
+          <span class="eyebrow">QUICK RISK PROFILES · LIVE LIQUIDITY AGENT</span>
+          <span class="agent-pill mono"><span class="status-dot" aria-hidden="true"></span>AUTO-ROTATING</span>
+        </div>
+        <span class="tiny mono muted">Assets rotate automatically as pool TVL &amp; survival gates change</span>
+      </div>
+      <div class="presets-grid" id="presetsGrid">
+        <div class="preset-card preset-skeleton"><span class="tiny mono muted">Scanning 34 Solana pools...</span></div>
+        <div class="preset-card preset-skeleton"><span class="tiny mono muted">Scanning AMM 1% caps...</span></div>
+        <div class="preset-card preset-skeleton"><span class="tiny mono muted">Scanning live Stonks...</span></div>
+        <div class="preset-card preset-skeleton"><span class="tiny mono muted">Scanning thin/veto pools...</span></div>
+      </div>
+    </section>
+
+    <!-- Redesigned Aevo Command Selector Bar (Active Token Chip + Search + Segmented Bankroll) -->
+    <section class="controls-bar" aria-label="Solana Asset Selector &amp; Bankroll">
+      <div class="control-group control-mint">
+        <div class="label-row">
+          <label class="eyebrow" for="mintInput">ASSET SELECTOR · SPL / TOKEN-2022</label>
+          <a id="searchSolscanLink" class="solscan-link mono" href="https://solscan.io/token/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh" target="_blank" rel="noopener noreferrer" title="Inspect active token mint on Solscan">Solscan ↗</a>
+        </div>
+        <div class="cmd-selector-wrap">
+          <button id="activeTokenChip" class="active-token-chip mono" type="button" title="Click to browse all 34 assets">
+            <img id="selectorTokenIcon" class="selector-chip-icon" alt="" hidden />
+            <span id="selectorTokenFallback" class="selector-chip-fallback">NV</span>
+            <span id="selectorTokenSym" class="selector-chip-sym">NVDAx</span>
+            <span class="selector-caret" aria-hidden="true">▾</span>
+          </button>
+          <input id="mintInput" class="cmd-search-input" type="text" spellcheck="false" autocomplete="off" placeholder="Search ticker, name or paste any Solana mint..." value="" />
+          <button id="clearMintBtn" class="clear-input-btn" type="button" aria-label="Clear search" title="Clear search" hidden>✕</button>
+        </div>
+        <div class="search-dropdown" id="searchDropdown" role="listbox" hidden></div>
+      </div>
+
+      <div class="control-group control-bankroll">
+        <label class="eyebrow" for="bankrollInput">BANKROLL ($B USD)</label>
+        <div class="bankroll-row">
+          <div class="seg-capsule" role="group" aria-label="Quick bankroll presets">
+            <button class="seg-pill" data-bankroll="1000" type="button">$1K</button>
+            <button class="seg-pill" data-bankroll="10000" type="button">$10K</button>
+            <button class="seg-pill active" data-bankroll="25000" type="button">$25K</button>
+            <button class="seg-pill" data-bankroll="50000" type="button">$50K</button>
+            <button class="seg-pill" data-bankroll="100000" type="button">$100K</button>
+          </div>
+          <div class="input-wrap input-wrap-num">
+            <span class="input-prefix">$</span>
+            <input id="bankrollInput" type="number" min="10" max="10000000" step="50" value="25000" />
+          </div>
+        </div>
+      </div>
+
+      <div class="control-actions">
+        <button class="btn btn-primary" id="evaluateBtn" type="button">Audit ⟶</button>
+      </div>
+    </section>
+
+    <div class="error-banner" id="errorBanner" role="alert" hidden></div>
+
+    <!-- Stage 1: Live 34-Asset Solana xStocks, Backpack Securities & Stonks Matrix -->
+    <section class="panel matrix-panel" id="rwa-matrix" aria-label="Live 34-Asset Solana xStocks, Backpack Securities and Stonks Matrix">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">STAGE 1 · LIVE 34-ASSET XSTOCKS, BACKPACK SECURITIES &amp; STONKS MATRIX</span>
+          <p class="tiny muted panel-sub">17 Solana xStocks + 7 Native Backpack Securities (MU, ANT, SPCX, SKHY, OPENAI, DRAM, AMD) + 6 Stonks ($STONK, $ZCAT, $RAYCAT, $PURR, $SNDK, $ALLINU) + 4 Treasuries &amp; Gold. Click any row to audit or click Solscan ↗ to verify onchain.</p>
+        </div>
+        <div class="matrix-controls">
+          <div class="seg-capsule desktop-only-pills" id="matrixFilters" role="tablist">
+            <button class="seg-pill active" data-cat="all" type="button">All (34)</button>
+            <button class="seg-pill" data-cat="xstocks" type="button">xStocks (17)</button>
+            <button class="seg-pill" data-cat="backpack" type="button">Backpack (7)</button>
+            <button class="seg-pill" data-cat="stonks" type="button">Stonks (6)</button>
+            <button class="seg-pill" data-cat="rwa_yield_gold" type="button">Yield &amp; Gold (4)</button>
+          </div>
+          <select id="matrixNicheSelect" class="matrix-select mobile-only-select" aria-label="Select asset niche">
+            <option value="all">All Markets (34)</option>
+            <option value="xstocks">xStocks (17)</option>
+            <option value="backpack">Backpack (7)</option>
+            <option value="stonks">Stonks (6)</option>
+            <option value="rwa_yield_gold">Yield &amp; Gold (4)</option>
+          </select>
+          <input id="matrixQuickFilter" class="matrix-filter-input" type="text" aria-label="Filter matrix assets" placeholder="Filter matrix..." />
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table matrix-table mono">
+          <thead>
+            <tr>
+              <th class="sortable-th" data-sort="symbol" tabindex="0" role="button">Asset / Solscan <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="change24h" tabindex="0" role="button">Spot &amp; 24h <span class="sort-ind"></span></th>
+              <th>24h Trend</th>
+              <th class="sortable-th" data-sort="tvl" tabindex="0" role="button">Pool TVL / 24h Vol <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="basis" tabindex="0" role="button">Backpack Security Perp <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="survival" tabindex="0" role="button">Survival (p) <span class="sort-ind"></span></th>
+              <th class="sortable-th" data-sort="smax" tabindex="0" role="button">Brake &amp; S<sub>max</sub> <span class="sort-ind"></span></th>
+            </tr>
+          </thead>
+          <tbody id="matrixTableBody">
+            <tr><td colspan="7" class="muted">Loading live 34-asset Solana xStocks, Backpack Securities &amp; Stonks matrix...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot tiny muted">
+        <span>Data powered by CoinGecko API (Onchain `tokens/multi` + Security + 1h Vol) + Backpack Exchange Perps</span>
+        <span class="mono" id="matrixMetaFoot">Bankroll: $25,000</span>
+      </div>
+    </section>
+
+    <main id="firewall-main">
+      <!-- Stage 2: Mandatory S_max Verdict -->
+      <section class="hero" aria-label="Mandatory S_max Verdict">
+        <div class="hero-top">
+          <div class="hero-metric">
+            <div class="hero-eyebrow-row">
+              <span class="eyebrow">STAGE 2 · MANDATORY SAFE EXECUTION CAP (S<sub>MAX</sub>)</span>
+              <span class="verdict-badge mono" id="verdictBadge">EVALUATING...</span>
+            </div>
+            <div class="token-inline" id="tokenIdentity">
+              <img id="tokenIcon" class="token-avatar" alt="" hidden />
+              <span id="tokenSymbol" class="mono token-sym">--</span>
+              <span id="tokenName" class="muted">--</span>
+              <span id="tokenPrice" class="mono">--</span>
+              <span id="tokenChange24h" class="mono tiny">--</span>
+              <a id="heroSolscanLink" class="solscan-pill mono" href="https://solscan.io/token/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh" target="_blank" rel="noopener noreferrer" title="Verify token contract on Solscan">Solscan ↗</a>
+              <button id="copyMintBtn" class="solscan-pill mono btn-reset" type="button" title="Copy Solana Base58 Mint">Copy Mint</button>
+            </div>
+            <div class="index-value mono" id="heroSMax">$0.00</div>
+            <p class="sub-caption mono" id="heroSubCaption">Binding Brake: -- · Exact BigInt Integer Cents/Bps</p>
+          </div>
+
+          <div class="hero-kpis">
+            <div class="kpi-card">
+              <span class="eyebrow">EMPIRICAL SURVIVAL (p)</span>
+              <span class="kpi-val mono" id="kpiSurvival">--</span>
+              <span class="tiny mono muted" id="kpiCohortMeta">--</span>
+            </div>
+            <div class="kpi-card">
+              <span class="eyebrow">ACTIVE POOL LIQUIDITY (L)</span>
+              <span class="kpi-val mono" id="kpiLiquidity">--</span>
+              <span class="tiny mono muted" id="kpiVolMeta">--</span>
+            </div>
+            <div class="kpi-card">
+              <span class="eyebrow">QUARTER-KELLY vs AMM 1%</span>
+              <span class="kpi-val mono" id="kpiBrakes">--</span>
+              <span class="tiny mono muted" id="kpiAgeMeta">--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 Fail-Closed Safety Gates Strip -->
+        <div class="gates-grid" id="gatesGrid" aria-label="Fail-Closed Safety Gates"></div>
+      </section>
+
+      <!-- Stage 3: Compact 2-Column Slippage Ladder + CoinGecko Price Chart -->
+      <section class="charts-section" id="infofi-charts" aria-label="Quantitative Risk &amp; Market Analytics">
+        <div class="charts-grid-2">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow">CONSTANT-PRODUCT (x·y=k) SLIPPAGE LADDER</span>
+                <p class="tiny muted panel-sub">Click or press Enter on any ALLOWED clip size to load into executor</p>
+              </div>
+              <span class="chip mono tiny">α = 100 bps (≤1.96% impact)</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table mono">
+                <thead>
+                  <tr>
+                    <th>Clip Size</th>
+                    <th>Pool Share</th>
+                    <th>Exec Impact</th>
+                    <th>Firewall Gate</th>
+                  </tr>
+                </thead>
+                <tbody id="slippageTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow" id="chartTitleEyebrow">LIVE SOLANA POOL PRICE CHART</span>
+                <p class="tiny muted panel-sub">Zoom timeframe without mutating canonical S<sub>max</sub> · Hover/tap for OHLCV</p>
+              </div>
+              <div class="chart-toolbar">
+                <div class="seg-group" id="timeframeToggle" role="tablist" aria-label="Chart Timeframe">
+                  <button class="seg-btn" data-tf="24h" type="button">24H</button>
+                  <button class="seg-btn active" data-tf="72h" type="button">72H</button>
+                  <button class="seg-btn" data-tf="7d" type="button">7D</button>
+                </div>
+                <div class="seg-group" id="chartModeToggle" role="tablist" aria-label="Chart Mode">
+                  <button class="seg-btn active" data-mode="area" type="button">Area</button>
+                  <button class="seg-btn" data-mode="candles" type="button">Candles</button>
+                </div>
+              </div>
+            </div>
+            <div class="svg-wrap" id="ohlcvChartWrap">
+              <svg id="ohlcvSvg" viewBox="0 0 560 205" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive Token Price Chart"></svg>
+              <div class="chart-tooltip mono" id="ohlcvTooltip" hidden></div>
+            </div>
+            <div class="panel-foot tiny muted">
+              <span class="mono" id="chipVol1h">1h Vol: --</span>
+              <span class="mono" id="chipTxRatio">24h B/S: --</span>
+              <span class="mono" id="poolAddressLabel">--</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="charts-grid-2">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow">ANTI-SURVIVORSHIP COHORT CURVE (LIVE VS DEAD POOLS)</span>
+                <p class="tiny muted panel-sub">30d Solana pool survival curve by age vs. 55.0% Veto Floor (p<sub>min</sub>)</p>
+              </div>
+              <span class="chip mono tiny" id="chipRiskTier">TIER: --</span>
+            </div>
+            <div class="svg-wrap" id="survivalChartWrap">
+              <svg id="survivalSvg" viewBox="0 0 640 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cohort Survival Curve"></svg>
+            </div>
+            <div class="panel-foot tiny muted">
+              <span id="cohortStatsFoot">Live + dead pool calibration (data/cohorts.json)</span>
+              <span class="mono">Veto Floor: p &lt; 55.0%</span>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <span class="eyebrow">S<sub>MAX</sub> MATHEMATICAL BRAKE WATERFALL</span>
+                <p class="tiny muted panel-sub">10% No-Ruin Cap → Quarter-Kelly (0.25 f*) → 1% AMM Reserve Cap → S<sub>max</sub></p>
+              </div>
+              <span class="chip mono tiny" id="chipBindingBrake">BRAKE: --</span>
+            </div>
+            <div class="svg-wrap">
+              <svg id="waterfallSvg" viewBox="0 0 640 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="S_max Brake Waterfall"></svg>
+            </div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">ANTI-SURVIVORSHIP EQUITY CURVE · 100-TRADE RUIN SIMULATOR</span>
+              <p class="tiny muted panel-sub">Deterministic replay: Fixed 25% Unprotected Sizing vs. Firewall Pre-Trade (BigInt S<sub>max</sub> + p &lt; 55% Veto + 1% AMM Cap)</p>
+            </div>
+            <div class="chart-toolbar">
+              <div class="seg-group" id="equityScenarioToggle" role="tablist" aria-label="Equity simulation regime">
+                <button class="seg-btn active" data-eq="mixed" type="button">Mixed Solana Cohorts</button>
+                <button class="seg-btn" data-eq="current" type="button">Current Asset Regime</button>
+              </div>
+              <span class="chip mono tiny pos" id="equityDeltaChip">SAVED: --</span>
+            </div>
+          </div>
+          <div class="svg-wrap">
+            <svg id="equitySvg" viewBox="0 0 1160 225" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anti-Survivorship Equity Curve Comparison"></svg>
+          </div>
+          <div class="panel-foot tiny muted">
+            <span class="mono pos" id="eqFwFoot">With Firewall: --</span>
+            <span class="mono neg" id="eqRawFoot">Without Firewall: --</span>
+            <span class="mono" id="eqBlockedFoot">Vetoed Traps: --</span>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">ALMGREN-CHRISS TWAP SPLIT VS. 95% TIMING VAR</span>
+              <p class="tiny muted panel-sub">35% permanent + 65% temporary AMM impact vs. discrete inventory VaR. Click any row to load clip size.</p>
+            </div>
+            <span class="chip mono tiny pos" id="twapOptimalChip">OPTIMAL: --</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead>
+                <tr>
+                  <th>Schedule (K)</th>
+                  <th>Clip Size</th>
+                  <th>Duration</th>
+                  <th>Exp. Slippage</th>
+                  <th>95% Timing VaR</th>
+                  <th>Risk-Adj Cost</th>
+                </tr>
+              </thead>
+              <tbody id="twapTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- Stage 4: Physically Capped Execution Panel (Solana Jupiter + Devnet Memo) -->
+      <section class="panel execution-panel" id="execution-panel" aria-label="Physically Capped Solana Execution">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">STAGE 4 · PHYSICALLY CAPPED SOLANA EXECUTION (SERVER-ENFORCED S<sub>MAX</sub>)</span>
+            <p class="tiny muted panel-sub">Order input &amp; slider hard-locked at S<sub>max</sub> ($0.01 precision). Server re-verifies exact BigInt S<sub>max</sub> before requesting Jupiter Swap v1 quote (HTTP 403 if breached).</p>
+          </div>
+          <span class="mono tiny muted" id="proofHashBadge">SHA-256: --</span>
+        </div>
+
+        <div class="exec-grid">
+          <div class="exec-slider-box">
+            <div class="slider-header mono">
+              <span>ORDER SIZE (USDC)</span>
+              <div class="order-input-group">
+                <div class="order-pct-pills" id="orderPctPills">
+                  <button class="pct-btn" data-pct="0.25" type="button" disabled>25%</button>
+                  <button class="pct-btn" data-pct="0.5" type="button" disabled>50%</button>
+                  <button class="pct-btn" data-pct="0.75" type="button" disabled>75%</button>
+                  <button class="pct-btn" data-pct="1" type="button" disabled>MAX</button>
+                </div>
+                <div class="input-wrap input-wrap-order">
+                  <span class="input-prefix">$</span>
+                  <input id="orderAmountInput" type="number" min="0" max="0" step="0.01" value="0.00" aria-label="Order size in USDC" disabled />
+                </div>
+              </div>
+            </div>
+            <input id="tradeSlider" class="trade-slider" type="range" min="0" max="0" step="0.01" value="0" aria-label="Order size slider" disabled />
+            <div class="slider-bounds mono tiny muted">
+              <span>$0.00</span>
+              <span id="sliderMaxLabel">HARD CAP S_MAX: $0.00</span>
+            </div>
+
+            <div class="exec-actions">
+              <button class="btn btn-primary" id="btnJupiterQuote" type="button" disabled>Get Capped Jupiter Quote</button>
+              <button class="btn btn-danger-ghost" id="btnTestBreach" type="button" title="Send an intentional over-cap order to verify live server HTTP 403 enforcement">Test 403 Breach</button>
+              <button class="btn" id="btnSignMemo" type="button">Seal Devnet Memo Proof</button>
+              <a class="btn" id="btnOpenJupiter" href="https://jup.ag" target="_blank" rel="noopener noreferrer" hidden>Open on Jupiter ↗</a>
+              <a class="btn" id="btnExecSolscan" href="https://solscan.io/token/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh" target="_blank" rel="noopener noreferrer">Token on Solscan ↗</a>
+            </div>
+          </div>
+
+          <div class="exec-output-box mono" id="execOutputBox">
+            <div class="tiny muted">EXECUTION RECEIPT &amp; ROUTE</div>
+            <div id="execOutputContent" class="exec-placeholder">
+              Select an approved amount within S<sub>max</sub> and click <strong>Get Capped Jupiter Quote</strong> (Mainnet route) or <strong>Seal Devnet Memo Proof</strong> (onchain SHA-256 audit receipt).
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stage 5: Exact BigInt Risk Invariants + Live CoinGecko API Audit Trace -->
+      <section class="charts-grid-2" id="risk-invariants">
+        <article class="panel">
+          <div class="panel-head">
+            <span class="eyebrow">3 DETERMINISTIC BIGINT RISK INVARIANTS (lib/riskEngine.mjs)</span>
+            <span class="chip mono tiny pos">ZERO FLOATS · 2,000+ FUZZ CI</span>
+          </div>
+          <div class="theorems-list">
+            <div class="theorem-item">
+              <div class="mono theorem-name">1. no_ruin_cap</div>
+              <div class="tiny muted">0 ≤ S<sub>max</sub> ≤ ⌊10% · B⌋ and p &lt; 55% ⇒ S<sub>max</sub> = 0</div>
+            </div>
+            <div class="theorem-item">
+              <div class="mono theorem-name">2. amm_slippage_bound</div>
+              <div class="tiny muted">S<sub>max</sub> ≤ ⌊100 bps · L / 10000⌋ bounds x·y=k execution impact to ≤1.96% algebraically</div>
+            </div>
+            <div class="theorem-item">
+              <div class="mono theorem-name">3. security_veto_and_monotonicity</div>
+              <div class="tiny muted">veto = true ⇒ S<sub>max</sub> = 0, and L' ≤ L ⇒ S<sub>max</sub>(L') ≤ S<sub>max</sub>(L)</div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <span class="eyebrow">LIVE COINGECKO API AUDIT TRACE &amp; SECURITY</span>
+            <span class="chip mono tiny" id="cacheStatusChip">CACHE: --</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead>
+                <tr>
+                  <th>Endpoint Step</th>
+                  <th>Source Plan</th>
+                  <th>HTTP</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="traceTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Wallet Modal (Solana Wallet Standard + Legacy) -->
+    <div class="modal-backdrop" id="walletModal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+        <div class="modal-head">
+          <span class="eyebrow" id="walletModalTitle">CONNECT SOLANA WALLET</span>
+          <button class="icon-btn" id="closeWalletModal" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="walletList" class="wallet-list"></div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <div class="footer-left">
+        <span class="mono tiny">FIREWALL PRE-TRADE · TARGETSFI</span>
+        <span class="tiny muted">· Data powered by CoinGecko API · Backpack Securities · Solscan · Solana Memo &amp; Jupiter</span>
+      </div>
+      <div class="footer-right tiny muted">
+        <span>Deterministic mathematical risk filter for research &amp; pre-trade safety. Not financial advice.</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js?v=11"></script>
+</body>
+</html>

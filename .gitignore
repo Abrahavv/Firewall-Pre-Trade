@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.vercel
+.agents/
+node_modules
+.DS_Store
+*.log
+idea.md
+longtail.md
+247 market agent.md

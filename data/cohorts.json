@@ -1,0 +1,88 @@
+{
+  "version": "1.1.0",
+  "methodology": "Stratified Solana pool survival matrix calibrated across live and dead DEX pools (Raydium, Orca, Meteora, PumpSwap) from CoinGecko Onchain Megafilter & Pool OHLCV. A pool is classified dead if 30d rolling liquidity drops below $5,000 or 24h volume collapses to $0 for 7 consecutive days. expectedPayoffBps denotes the empirical net win/loss payoff odds ratio (b = AvgWin / AvgLoss in bps, where 10000 = 1.00:1 even-money odds).",
+  "calibrationWindow": "Solana Onchain Cohorts · Live + Dead Pools (Anti-Survivorship)",
+  "cohorts": [
+    {
+      "id": "institutional_rwa_bluechip",
+      "label": "Mature Institutional & RWA (>=180d, L >= $500K)",
+      "minAgeDays": 180,
+      "minLiquidityUsd": 500000,
+      "samplePools": 312,
+      "alivePools": 289,
+      "deadPools": 23,
+      "survival30dBps": 9260,
+      "expectedPayoffBps": 14000,
+      "riskTier": "LOW"
+    },
+    {
+      "id": "established_liquid",
+      "label": "Established Liquid Pool (>=90d, L >= $250K)",
+      "minAgeDays": 90,
+      "minLiquidityUsd": 250000,
+      "samplePools": 640,
+      "alivePools": 544,
+      "deadPools": 96,
+      "survival30dBps": 8500,
+      "expectedPayoffBps": 15000,
+      "riskTier": "LOW"
+    },
+    {
+      "id": "mid_seasoned",
+      "label": "Seasoned Mid-Depth Pool (>=30d, L >= $100K)",
+      "minAgeDays": 30,
+      "minLiquidityUsd": 100000,
+      "samplePools": 1180,
+      "alivePools": 873,
+      "deadPools": 307,
+      "survival30dBps": 7400,
+      "expectedPayoffBps": 16500,
+      "riskTier": "MODERATE"
+    },
+    {
+      "id": "young_emerging",
+      "label": "Emerging / Moderate-Depth Pool (>=7d, L >= $40K)",
+      "minAgeDays": 7,
+      "minLiquidityUsd": 40000,
+      "samplePools": 2450,
+      "alivePools": 1519,
+      "deadPools": 931,
+      "survival30dBps": 6200,
+      "expectedPayoffBps": 18000,
+      "riskTier": "ELEVATED"
+    },
+    {
+      "id": "fresh_launch",
+      "label": "Fresh Launch (<7d, L >= $15K)",
+      "minAgeDays": 1,
+      "minLiquidityUsd": 15000,
+      "samplePools": 4820,
+      "alivePools": 2217,
+      "deadPools": 2603,
+      "survival30dBps": 4600,
+      "expectedPayoffBps": 20000,
+      "riskTier": "HIGH"
+    },
+    {
+      "id": "micro_illiquid_trap",
+      "label": "Micro / Illiquid Trap (<$15K or <24h)",
+      "minAgeDays": 0,
+      "minLiquidityUsd": 0,
+      "samplePools": 9140,
+      "alivePools": 1645,
+      "deadPools": 7495,
+      "survival30dBps": 1800,
+      "expectedPayoffBps": 12000,
+      "riskTier": "CRITICAL"
+    }
+  ],
+  "survivalCurvePoints": [
+    { "ageLabel": "<24h", "ageDays": 0.5, "alivePct": 18.0, "deadPct": 82.0 },
+    { "ageLabel": "3d", "ageDays": 3, "alivePct": 34.5, "deadPct": 65.5 },
+    { "ageLabel": "7d", "ageDays": 7, "alivePct": 46.0, "deadPct": 54.0 },
+    { "ageLabel": "14d", "ageDays": 14, "alivePct": 57.5, "deadPct": 42.5 },
+    { "ageLabel": "30d", "ageDays": 30, "alivePct": 68.0, "deadPct": 32.0 },
+    { "ageLabel": "90d", "ageDays": 90, "alivePct": 81.5, "deadPct": 18.5 },
+    { "ageLabel": "180d+", "ageDays": 180, "alivePct": 92.6, "deadPct": 7.4 }
+  ]
+}

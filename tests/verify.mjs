@@ -1,0 +1,402 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import {
+  COHORTS_DATA,
+  F_MAX_BPS,
+  ALPHA_AMM_BPS,
+  P_MIN_BPS,
+  usdToCentsBigInt,
+  mulBps,
+  ammCapCents,
+  computeSMaxExact,
+  computeQuarterKellyBps,
+  buildAmmSlippageLadder,
+  buildTwapSchedule,
+  evaluateFirewall,
+  selectAgentRiskProfiles
+} from '../lib/riskEngine.mjs';
+import { LIVE_PRESETS, fetchSolanaTokenSnapshot, solscanTokenUrl } from '../lib/coingecko.mjs';
+import { isValidSolanaMint } from '../lib/security.mjs';
+
+const PORT = 3498;
+
+console.log('=== Firewall Pre-Trade Anti-Survivorship · Automated Verification Suite ===\n');
+
+// 1. Cohorts, Base58 Validation & Exact Decimal-to-BigInt Cents Conversion (Zero IEEE-754 Drift)
+assert.ok(COHORTS_DATA.cohorts.length >= 6, 'Must define at least 6 empirical survival cohorts');
+for (const p of LIVE_PRESETS) {
+  assert.ok(isValidSolanaMint(p.mint), `Preset ${p.id} must have valid Base58 Solana mint`);
+}
+assert.equal(isValidSolanaMint('not-a-valid-mint!'), false, 'Invalid mint must be rejected');
+assert.equal(usdToCentsBigInt(19.99), 1999n, '19.99 must convert to exact 1999n cents without float drift');
+assert.equal(usdToCentsBigInt(114.99), 11499n, '114.99 must convert to exact 11499n cents');
+assert.equal(usdToCentsBigInt(259.85), 25985n, '259.85 must convert to exact 25985n cents');
+assert.equal(usdToCentsBigInt(19.999), 1999n, 'Sub-cent fraction 19.999 must floor fail-closed to 1999n');
+
+// True Quarter-Kelly (1/4) verification
+assert.equal(
+  computeQuarterKellyBps(6000n, 15000n, 0),
+  833n,
+  'Quarter-Kelly at p=60%, b=1.50:1 must equal floor(3333 / 4) = 833 bps'
+);
+
+// Exact BigInt slippage ladder & Almgren-Chriss TWAP checks
+const ladder = buildAmmSlippageLadder(97947, 25000, 97947n);
+const capRow = ladder.find((r) => r.isCap);
+assert.ok(capRow && capRow.sizeUsd === 979.47 && capRow.status === 'ALLOWED', 'Exact S_max cent row must be ALLOWED');
+const twap = buildTwapSchedule(1505, 500000, 2.5);
+assert.equal(twap.length, 5, 'TWAP schedule must generate 5 tranches');
+assert.ok(twap.every((r) => r.clipUsd * r.k <= 1505.001), 'Every TWAP clip * K must be bounded by S_max');
+
+// Deterministic Agent Risk Profile liquidity rotation tests
+const mkTok = (overrides) => ({
+  mint: '11111111111111111111111111111111',
+  solscanUrl: 'https://solscan.io/token/11111111111111111111111111111111',
+  symbol: 'TEST',
+  name: 'Test Token',
+  category: 'xstocks',
+  isRwa: true,
+  imageUrl: 'https://example.com/icon.png',
+  priceUsd: 100,
+  activePoolReserveUsd: 1_000_000,
+  volume24hUsd: 500_000,
+  poolAgeDays: 200,
+  seasonedAgeDays: 200,
+  gtScore: 85,
+  top10HoldersPct: 20,
+  hourlyVolPct: 0.8,
+  backpack: null,
+  securityFlags: { honeypot: false, unsafeAuthority: false, rwaPermanentDelegate: true },
+  ...overrides
+});
+
+const baseUniverse = [
+  mkTok({
+    mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+    symbol: 'NVDAx',
+    activePoolReserveUsd: 2_400_000,
+    backpack: { symbol: 'NVDA.US_USDC_PERP', markPrice: 130, basisBps: -12, dislocated: false, fundingAprPct: 8 }
+  }),
+  mkTok({
+    mint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp',
+    symbol: 'AAPLx',
+    activePoolReserveUsd: 300_000,
+    volume24hUsd: 400_000
+  }),
+  mkTok({
+    mint: '6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx',
+    symbol: 'STONK',
+    category: 'stonks',
+    isRwa: false,
+    activePoolReserveUsd: 900_000,
+    volume24hUsd: 600_000
+  }),
+  mkTok({
+    mint: 'Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj',
+    symbol: 'SNDKx',
+    activePoolReserveUsd: 7_100,
+    volume24hUsd: 5_000
+  }),
+  mkTok({
+    mint: '8t5C4AWDg4CroMChxdo7rG2e8nJM31QG2GG7Czx9X7x2',
+    symbol: 'SNDK',
+    category: 'stonks',
+    isRwa: false,
+    activePoolReserveUsd: 11_000,
+    volume24hUsd: 4_000
+  })
+];
+
+// A: SNDKx is thinnest (<$15K) -> occupies THIN POOL VETO
+const profA = selectAgentRiskProfiles(baseUniverse, '2026-12-08T12:00:00Z');
+assert.equal(profA.length, 4);
+assert.equal(new Set(profA.map((p) => p.mint)).size, 4, 'Agent profiles must have 4 unique mints');
+assert.equal(profA[3].symbol, 'SNDKx');
+assert.equal(profA[3].tag, 'THIN POOL VETO');
+
+// B: SNDKx gains liquidity ($280K) -> Agent automatically rotates SNDKx out and promotes SNDK ($11K)
+const upgradedUniverse = baseUniverse.map((t) =>
+  t.symbol === 'SNDKx' ? { ...t, activePoolReserveUsd: 280_000, volume24hUsd: 50_000 } : t
+);
+const profB = selectAgentRiskProfiles(upgradedUniverse, '2026-12-08T12:00:00Z');
+assert.equal(profB[3].symbol, 'SNDK', 'When SNDKx gains liquidity, Agent must rotate to next thin/veto pool');
+assert.equal(profB[3].tag, 'THIN POOL VETO');
+
+// C: All pools become deeply liquid -> Agent switches Slot 4 to THINNEST POOL WATCH
+const allLiquidUniverse = upgradedUniverse.map((t) =>
+  t.symbol === 'SNDK' ? { ...t, activePoolReserveUsd: 45_000, volume24hUsd: 12_000, poolAgeDays: 40, seasonedAgeDays: 40 } : t
+);
+const profC = selectAgentRiskProfiles(allLiquidUniverse, '2026-12-08T12:00:00Z');
+assert.equal(profC[3].tag, 'THINNEST POOL WATCH', 'With 0 vetoed pools, Agent must watch thinnest live pool');
+assert.equal(profC[3].symbol, 'SNDK');
+
+console.log('✓ [1/8] Cohorts, BigInt cents, Quarter-Kelly (1/4), TWAP & Agent liquidity rotation verified');
+
+// 2. 2,000-Case Randomized Fuzzing of all 3 Risk Invariants (BigInt exact math)
+let seed = 0x5eed1234;
+function nextRand() {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed;
+}
+
+for (let i = 0; i < 2000; i++) {
+  const B = BigInt((nextRand() % 500_000_000) + 100); // $1 to $5M in cents
+  const L = BigInt(nextRand() % 2_000_000_000);       // $0 to $20M in cents
+  const L2 = L > 0n ? BigInt(nextRand() % Number(L + 1n)) : 0n; // L' <= L
+  const p = BigInt(nextRand() % 10_001);              // 0..10000 bps
+  const b = BigInt((nextRand() % 25_000) + 10_000);   // 1.0x..3.5x net odds ratio
+  const k = computeQuarterKellyBps(p, b);
+  const veto = (nextRand() & 7) === 0;
+
+  const sMax = computeSMaxExact({
+    bankrollCents: B,
+    liquidityCents: L,
+    survivalBps: p,
+    kellyBps: k,
+    securityVeto: veto
+  });
+
+  // Theorem 1: no_ruin_cap
+  assert.ok(sMax >= 0n && sMax <= mulBps(B, F_MAX_BPS), 'Theorem 1 violated: S_max > f_max * B');
+  if (p < P_MIN_BPS) {
+    assert.equal(sMax, 0n, 'Theorem 1 violated: p < P_MIN_BPS must yield S_max = 0');
+  }
+
+  // Theorem 2: amm_slippage_bound
+  assert.ok(sMax <= ammCapCents(L), 'Theorem 2 violated: S_max > alpha * L');
+  assert.equal(ammCapCents(L), mulBps(L, ALPHA_AMM_BPS));
+
+  // Theorem 3: security_veto_and_monotonicity
+  const sMaxVeto = computeSMaxExact({
+    bankrollCents: B,
+    liquidityCents: L,
+    survivalBps: p,
+    kellyBps: k,
+    securityVeto: true
+  });
+  assert.equal(sMaxVeto, 0n, 'Theorem 3a violated: securityVeto must force S_max = 0');
+
+  const sMaxSmallerL = computeSMaxExact({
+    bankrollCents: B,
+    liquidityCents: L2,
+    survivalBps: p,
+    kellyBps: k,
+    securityVeto: veto
+  });
+  assert.ok(sMaxSmallerL <= sMax, 'Theorem 3b violated: monotonicity in liquidity L');
+}
+console.log('✓ [2/8] 2,000 randomized fuzz cases passed all 3 risk invariants (100% exact BigInt)');
+
+// 3. Live CoinGecko Snapshot, Singleflight, Quote-Token OHLCV (ZCAT) & Timeframe S_max Invariance
+const nvdaxMint = LIVE_PRESETS[0].mint;
+const stonkMint = LIVE_PRESETS[2].mint;
+const zcatMint = 'HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR';
+
+const [s1, s2] = await Promise.all([
+  fetchSolanaTokenSnapshot(nvdaxMint),
+  fetchSolanaTokenSnapshot(nvdaxMint)
+]);
+const f1 = evaluateFirewall({ tokenData: s1.tokenData, bankrollUsd: 25000, asOfTs: s1.fetchedAt });
+const f2 = evaluateFirewall({ tokenData: s2.tokenData, bankrollUsd: 25000, asOfTs: s2.fetchedAt });
+assert.equal(f1.proof.hash, f2.proof.hash, 'Singleflight evaluations must yield identical SHA-256');
+assert.ok(f1.invariants.verified, 'Evaluated invariants flag must be true');
+assert.equal(s1.tokenData.solscanUrl, solscanTokenUrl(nvdaxMint), 'Must attach direct Solscan token URL');
+
+// Verify ZCAT quote-token OHLCV fix (candles must match ZCAT ~$0.01-$1, never ZEC ~$700+)
+const zcatSnap = await fetchSolanaTokenSnapshot(zcatMint, '72h');
+if (zcatSnap.tokenData.ohlcv.length > 0 && zcatSnap.tokenData.priceUsd > 0) {
+  const lastClose = zcatSnap.tokenData.ohlcv.at(-1).c;
+  const ratio = lastClose / zcatSnap.tokenData.priceUsd;
+  assert.ok(
+    ratio > 0.25 && ratio < 4.0,
+    `Quote-token OHLCV mismatch on ZCAT: spot=${zcatSnap.tokenData.priceUsd} vs candle=${lastClose}`
+  );
+}
+
+// Verify timeframe zoom invariance (24h vs 72h vs 7d must yield identical S_max and survivalPct)
+const [st24, st72, st7d] = await Promise.all([
+  fetchSolanaTokenSnapshot(stonkMint, '24h'),
+  fetchSolanaTokenSnapshot(stonkMint, '72h'),
+  fetchSolanaTokenSnapshot(stonkMint, '7d')
+]);
+const fw24 = evaluateFirewall({ tokenData: st24.tokenData, bankrollUsd: 25000, asOfTs: st72.fetchedAt });
+const fw72 = evaluateFirewall({ tokenData: st72.tokenData, bankrollUsd: 25000, asOfTs: st72.fetchedAt });
+const fw7d = evaluateFirewall({ tokenData: st7d.tokenData, bankrollUsd: 25000, asOfTs: st72.fetchedAt });
+assert.equal(fw24.sMaxCents, fw72.sMaxCents, '24H and 72H chart zoom must produce identical S_max');
+assert.equal(fw7d.sMaxCents, fw72.sMaxCents, '7D and 72H chart zoom must produce identical S_max');
+console.log(`✓ [3/8] Singleflight, ZCAT quote-token OHLCV & 24H/72H/7D S_max invariance verified ($STONK S_max=$${fw72.sMaxUsd.toFixed(2)})`);
+
+// 4. HTTP Server, Static Assets, Favicon, SEO & Security Headers
+const srv = spawn('node', ['server.mjs'], {
+  env: { ...process.env, PORT: String(PORT) },
+  stdio: ['ignore', 'pipe', 'pipe']
+});
+
+await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('Server startup timeout')), 5000);
+  srv.stdout.on('data', (d) => {
+    if (d.toString().includes(String(PORT))) {
+      clearTimeout(timer);
+      resolve();
+    }
+  });
+});
+
+try {
+  for (const p of ['/', '/style.css', '/app.js', '/favicon.svg', '/robots.txt', '/sitemap.xml', '/manifest.webmanifest', '/Solana.svg', '/coingeko.svg', '/TargesFi%20Logo.png', '/xcom.svg']) {
+    const r = await fetch(`http://localhost:${PORT}${p}`);
+    assert.equal(r.status, 200, `Expected 200 OK for ${p}, got ${r.status}`);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff', `Missing nosniff header on ${p}`);
+    assert.equal(r.headers.get('x-frame-options'), 'DENY', `Missing X-Frame-Options on ${p}`);
+  }
+  console.log('✓ [4/8] Static assets, SEO files & security headers verified (200 OK)');
+
+  // 5. Server-side S_max enforcement, 30-asset Matrix === Evaluate exact parity & Solscan URLs
+  const trapMint = LIVE_PRESETS[3].mint;
+  const vetoSwap = await fetch(`http://localhost:${PORT}/api/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mint: trapMint, bankrollUsd: 5000, amountUsd: 100 })
+  });
+  assert.equal(vetoSwap.status, 403, 'Vetoed trap pool must be blocked with 403 Forbidden on /api/swap');
+
+  const overCapSwap = await fetch(`http://localhost:${PORT}/api/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mint: nvdaxMint, bankrollUsd: 1000, amountUsd: 900 })
+  });
+  assert.equal(overCapSwap.status, 403, 'Order exceeding 10% bankroll S_max cap must return 403 Forbidden');
+
+  const matrixRes = await fetch(`http://localhost:${PORT}/api/matrix?bankroll=25000`);
+  assert.equal(matrixRes.status, 200, 'Expected 200 OK for /api/matrix');
+  const matrixJson = await matrixRes.json();
+  assert.equal(matrixJson.rows.length, 34, 'Matrix must return all 34 xStocks, Backpack Securities & Stonks assets');
+  const stonkRows = matrixJson.rows.filter((r) => r.category === 'stonks');
+  assert.equal(stonkRows.length, 6, 'Matrix must include all 6 Stonks ($STONK, $ZCAT, $RAYCAT, $PURR, $SNDK, $ALLINU)');
+  assert.ok(stonkRows.every((r) => r.priceUsd > 0), 'All 6 Stonks must have live USD prices');
+  assert.ok(
+    matrixJson.rows.every((r) => r.solscanUrl === `https://solscan.io/token/${r.mint}`),
+    'Every Matrix row must expose direct https://solscan.io/token/<mint> URL'
+  );
+  assert.equal(matrixJson.agentProfiles.length, 4, 'Matrix must include 4 dynamic Agent Risk Profiles');
+  assert.equal(
+    new Set(matrixJson.agentProfiles.map((p) => p.mint)).size,
+    4,
+    'Live Agent Risk Profiles must be 4 unique assets'
+  );
+  assert.ok(
+    matrixJson.agentProfiles.every((p) => p.solscanUrl === `https://solscan.io/token/${p.mint}`),
+    'Every Agent Risk Profile must expose direct Solscan token link'
+  );
+
+  // Verify Matrix === Evaluate exact parity on STONK & XAUt0
+  for (const checkMint of [stonkMint, 'AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P']) {
+    const mRow = matrixJson.rows.find((r) => r.mint === checkMint);
+    const evRes = await fetch(`http://localhost:${PORT}/api/evaluate?mint=${checkMint}&bankroll=25000&timeframe=24h`);
+    const evJson = await evRes.json();
+    assert.equal(
+      mRow.sMaxUsd,
+      evJson.sMaxUsd,
+      `Matrix vs Evaluate S_max mismatch for ${mRow.symbol}: matrix=${mRow.sMaxUsd} vs eval=${evJson.sMaxUsd}`
+    );
+    assert.equal(
+      mRow.survivalPct,
+      evJson.survival.survivalPct,
+      `Matrix vs Evaluate survivalPct mismatch for ${mRow.symbol}`
+    );
+  }
+
+  const xautRow = matrixJson.rows.find((r) => r.symbol === 'XAUt0');
+  assert.ok(xautRow && xautRow.sMaxUsd > 0, 'Seasoned Tether Gold (XAUt0) multi-pool must not be falsely vetoed');
+
+  const bpCount = matrixJson.rows.filter((r) => Boolean(r.backpack)).length;
+  assert.ok(bpCount >= 10, `Expected >= 10 live Backpack Securities/Perp links, got ${bpCount}`);
+
+  const searchRes = await fetch(`http://localhost:${PORT}/api/search?q=BONK`);
+  assert.equal(searchRes.status, 200, 'Expected 200 OK for /api/search');
+  const searchJson = await searchRes.json();
+  assert.ok(searchJson.results.length > 0, 'Universal SPL/Token-2022 search must return live Solana results');
+  assert.ok(
+    searchJson.results.every((r) => r.solscanUrl.startsWith('https://solscan.io/token/')),
+    'Every search result must include direct Solscan token link'
+  );
+
+  const svgRes = await fetch(`http://localhost:${PORT}/api/card.svg?mint=${nvdaxMint}&bankroll=25000`);
+  assert.equal(svgRes.status, 200);
+  const svgTxt = await svgRes.text();
+  assert.ok(svgTxt.includes('<svg') && svgTxt.includes('AMM 1% RESERVE CAP'), 'SVG card must include updated AMM 1% label');
+  console.log(`✓ [5/8] Matrix === Evaluate exact parity, 30 Solscan links, XAUt0 multi-pool & /api/card.svg verified`);
+
+  // 6. Security Guards: Path Traversal, Malformed URI, Oversized Body (413)
+  const malformedRes = await fetch(`http://localhost:${PORT}/%E0%A4%A`);
+  assert.equal(malformedRes.status, 400, 'Malformed URI must return 400');
+
+  const bigBody = JSON.stringify({ mint: nvdaxMint, pad: 'A'.repeat(20_000) });
+  const oversizeRes = await fetch(`http://localhost:${PORT}/api/evaluate`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: bigBody
+  });
+  assert.equal(oversizeRes.status, 413, 'Payload > 16KB must return 413 Payload Too Large');
+  console.log('✓ [6/8] Malformed URI guard (400) & 16KB body DoS limit (413) verified');
+} finally {
+  srv.kill();
+}
+
+// 7. UI Integrity & Aevo Monochromatic Design Compliance Scan
+const htmlTxt = fs.readFileSync('public/index.html', 'utf8');
+const cssTxt = fs.readFileSync('public/style.css', 'utf8');
+const appTxt = fs.readFileSync('public/app.js', 'utf8');
+assert.ok(
+  htmlTxt.includes('id="survivalSvg" viewBox="0 0 640 230"') &&
+    htmlTxt.includes('id="waterfallSvg" viewBox="0 0 640 230"'),
+  'SVG viewBoxes must match 640x230 render height without clipping'
+);
+assert.ok(!appTxt.includes('<linearGradient'), 'Monochromatic Aevo skill forbids SVG linearGradients');
+assert.ok(!cssTxt.includes('#38bdf8') && !cssTxt.includes('#14f195'), 'Monochromatic Aevo skill forbids neon cyan/mint accents');
+assert.ok(appTxt.includes('https://solscan.io/token/'), 'Frontend must wire direct Solscan token links');
+assert.ok(htmlTxt.includes('id="btnTestBreach"') && htmlTxt.includes('id="equitySvg"') && htmlTxt.includes('class="sortable-th"'), 'UI must include Test 403 Breach, Equity Curve Simulator & Sortable Matrix headers');
+console.log('✓ [7/8] UI viewBox geometry, Solscan links, 403 Breach, Equity Curve & Aevo rules verified');
+
+// 8. Strict Anti-Leak Secret Scan
+let envKey = '';
+try {
+  const rawEnv = fs.readFileSync('.env', 'utf8');
+  const m = rawEnv.match(/^COINGECKO_API_KEY=(.+)$/m);
+  if (m) envKey = m[1].trim().replace(/^['"]|['"]$/g, '');
+} catch {}
+
+const filesToScan = [
+  'server.mjs',
+  'vercel.json',
+  'README.md',
+  'package.json',
+  'data/cohorts.json',
+  'lib/coingecko.mjs',
+  'lib/riskEngine.mjs',
+  'lib/jupiter.mjs',
+  'lib/card.mjs',
+  'lib/security.mjs',
+  'api/evaluate.js',
+  'api/swap.js',
+  'api/presets.js',
+  'api/matrix.js',
+  'api/search.js',
+  'api/card.svg.js',
+  'public/index.html',
+  'public/style.css',
+  'public/app.js'
+];
+
+for (const rel of filesToScan) {
+  const content = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+  if (envKey && envKey.length > 8 && envKey !== 'your_analyst_key_here') {
+    assert.ok(!content.includes(envKey), `CRITICAL: Secret leaked in ${rel}`);
+  }
+  assert.ok(!/CG-[A-Za-z0-9]{16,}/.test(content), `CRITICAL: CG-* API key pattern found in ${rel}`);
+}
+assert.ok(!appTxt.includes('COINGECKO_API_KEY'), 'Client JS must never reference COINGECKO_API_KEY');
+console.log('✓ [8/8] Anti-leak security scan passed (0 exposed keys across all repository & client files)\n');
+console.log('ALL VERIFICATION CHECKS PASSED.');
