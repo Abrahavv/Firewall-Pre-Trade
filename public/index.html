@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=10" />
+  <link rel="stylesheet" href="/style.css?v=11" />
 </head>
 <body>
   <div class="shell">
@@ -52,10 +52,10 @@
       </div>
 
       <div class="nav-capsule" aria-label="Section links">
-        <a href="#rwa-matrix" class="nav-link">Markets</a>
-        <a href="#firewall-main" class="nav-link">Risk Audit</a>
-        <a href="#infofi-charts" class="nav-link">Charts &amp; TWAP</a>
-        <a href="#execution-panel" class="nav-link">Execute</a>
+        <a href="#rwa-matrix" class="nav-link">Firewall</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+        <a href="https://superteam.fun/earn/hackathon/long-tail" target="_blank" rel="noopener noreferrer" class="nav-link nav-link-longtail">Long Tail ↗</a>
       </div>
 
       <div class="utility-right">
@@ -68,6 +68,9 @@
           </button>
           <button class="btn btn-xs btn-danger-ghost" id="disconnectWalletBtn" type="button">Disconnect</button>
         </div>
+        <a class="icon-btn" href="https://github.com/Abrahavv/Firewall-Pre-Trade" target="_blank" rel="noopener noreferrer" aria-label="Firewall Pre-Trade on GitHub" title="GitHub Repository">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
         <a class="icon-btn" href="https://x.com/targetsfi" target="_blank" rel="noopener noreferrer" aria-label="TargetsFi on X" title="TargetsFi on X">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
         </a>
@@ -492,6 +495,71 @@
             </table>
           </div>
         </article>
+      </section>
+
+      <!-- How It Works -->
+      <section class="panel info-section" id="how-it-works" aria-label="How Firewall Pre-Trade Works">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">HOW IT WORKS · SINGLE-PASS DETERMINISTIC PIPELINE</span>
+            <p class="tiny muted panel-sub">From live CoinGecko onchain pool telemetry to an enforceable BigInt execution ceiling in three deterministic steps.</p>
+          </div>
+          <span class="chip mono tiny">ZERO FLOATS · FAIL-CLOSED</span>
+        </div>
+        <div class="hiw-grid">
+          <div class="hiw-card">
+            <span class="hiw-step mono">01 · INGEST &amp; LIVE LIQUIDITY AGENT</span>
+            <h3 class="hiw-title">Real Pool Depth &amp; Anti-Survivorship Cohorts</h3>
+            <p class="tiny muted hiw-copy">Fetches live reserves, 24h volume, security flags, quote-aware OHLCV, and Backpack perp basis across 34 curated assets (or any Solana SPL / Token-2022 mint). Empirical survival rates are calibrated from 1,218 real CoinGecko Megafilter pools, while the Live Liquidity Agent auto-rotates the 4 top risk profiles as pool TVL changes.</p>
+          </div>
+          <div class="hiw-card">
+            <span class="hiw-step mono">02 · EXACT BIGINT S_MAX &amp; TWAP</span>
+            <h3 class="hiw-title">Three Formal Caps + 30 bps Fee Realism</h3>
+            <p class="tiny muted hiw-copy">Computes exact integer cents/bps limits across the 10% No-Ruin Bankroll Cap, Volatility-Damped Quarter-Kelly (0.25 f*), and 1.00% AMM Reserve Cap (bounding x·y=k execution impact to ≤1.96% plus 30 bps LP fee), then optimizes discrete Almgren-Chriss TWAP clips against 95% timing VaR.</p>
+          </div>
+          <div class="hiw-card">
+            <span class="hiw-step mono">03 · SERVER 403 GATE &amp; SOLANA PROOF</span>
+            <h3 class="hiw-title">Physically Enforced Before You Sign</h3>
+            <p class="tiny muted hiw-copy">Hard-locks order controls to [0, S_max] at $0.01 precision, re-verifies S_max fresh on the server before querying Jupiter Swap v1 (returning HTTP 403 Forbidden on any breach), links every token directly to Solscan, and seals the SHA-256 verdict onto Solana Devnet Memo.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQs (All Collapsed by Default) -->
+      <section class="panel info-section" id="faq" aria-label="Frequently Asked Questions">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">FREQUENTLY ASKED QUESTIONS</span>
+            <p class="tiny muted panel-sub">Technical details on our empirical CoinGecko Megafilter calibration, BigInt invariants, and Solana execution.</p>
+          </div>
+          <span class="chip mono tiny">6 ANSWERS</span>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary class="faq-q">Why does Firewall Pre-Trade use Anti-Survivorship cohorts instead of just checking price?</summary>
+            <div class="faq-a tiny muted">Most trading interfaces only display tokens that survived, hiding the empirical mortality rate of long-tail Solana pools. Firewall Pre-Trade evaluates every pool against live-vs-dead Solana cohorts and automatically vetoes any pool whose adjusted survival probability falls below the 55.0% floor (p_min) or fails liquidity (&lt;$15K), volume (&lt;$1K), or security gates.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">Where do the survival rates in data/cohorts.json come from? Are any numbers synthetic?</summary>
+            <div class="faq-a tiny muted">Zero numbers are synthetic. All 6 cohorts and 7 age-curve buckets in <code>data/cohorts.json</code> are generated directly from CoinGecko Analyst Onchain Megafilter (<code>/onchain/pools/megafilter?networks=solana&amp;sort=pool_created_at_desc</code>) across 1,218 real Solana pools via <code>npm run calibrate</code>, including verifiable onchain addresses for live and dead/zombie pools in every cohort.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">How does the Live Liquidity Agent rotate the 4 Quick Risk Profiles automatically?</summary>
+            <div class="faq-a tiny muted">On every live matrix refresh, <code>selectAgentRiskProfiles</code> scans all 34 assets deterministically and assigns the best real-time exemplar to each regime: deepest non-dislocated Backpack Perp, most active AMM-capped pool at $100K, top live Stonk, and thinnest vetoed pool. If a thin pool like SNDKx crosses $15K TVL and clears all gates, it rotates out automatically and the next thin/vetoed pool (or Thinnest Pool Watch) takes its place.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">Why is S_max computed in exact BigInt and invariant to 24H / 72H / 7D chart zoom?</summary>
+            <div class="faq-a tiny muted">All currency and basis-point math uses exact decimal-to-BigInt cents (preventing IEEE-754 float drift like 19.99 × 100 = 1998.9999...) and is verified across 2,000 randomized fuzz cases. Realized 1-hour volatility is anchored to the canonical 72h 1-hour series (and normalized by 1/√Δt), so zooming the visual chart never alters S_max or causes a mismatch with /api/swap.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">What happens if someone bypasses the UI slider and sends an order above S_max?</summary>
+            <div class="faq-a tiny muted"><code>POST /api/swap</code> independently re-fetches live CoinGecko pool data and re-computes exact BigInt S_max on the server before touching Jupiter. Any vetoed token or order exceeding S_max is physically rejected with <code>HTTP 403 Forbidden</code> — you can verify this live with the <strong>Test 403 Breach</strong> button in Stage 4.</div>
+          </details>
+          <details class="faq-item">
+            <summary class="faq-q">Is Firewall Pre-Trade non-custodial, and why does Memo sealing run on Solana Devnet?</summary>
+            <div class="faq-a tiny muted">Yes, 100% non-custodial: no private keys are ever requested or stored, and your wallet signs directly via Solana Wallet Standard or legacy providers. Memo proof sealing targets Solana Devnet (with automatic Devnet airdrop check) so traders and judges can verify cryptographic SHA-256 risk receipts on Solscan for $0 in Mainnet fees.</div>
+          </details>
+        </div>
       </section>
     </main>
 
