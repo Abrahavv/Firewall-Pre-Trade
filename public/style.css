@@ -955,6 +955,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
@@ -963,6 +964,28 @@ html, body {
   cursor: pointer;
 }
 .wallet-item:hover { border-color: var(--border-active); }
+.wallet-item-left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.wallet-item-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: var(--bg-canvas);
+}
+.wallet-item-fallback {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-strong);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 
 /* How It Works & Collapsible FAQs */
 .info-section { margin-top: 16px; }

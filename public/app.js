@@ -1324,13 +1324,58 @@ function registerStandardWallets() {
   } catch {}
 }
 
+/* Official brand SVG data-URI fallbacks when a legacy wallet omits Wallet Standard `icon` */
+const WALLET_FALLBACK_ICONS = {
+  phantom:
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#AB9FF2"/><path d="M110.6 64.9c0 24.4-22 44.3-49 44.3H28.3c-6.3 0-11.2-5.4-10.6-11.7C20.5 67.3 43.3 20 82.8 20c16.5 0 27.8 11.4 27.8 28.4v16.5z" fill="#FFFDF8"/><circle cx="71" cy="56" r="6" fill="#AB9FF2"/><circle cx="91" cy="56" r="6" fill="#AB9FF2"/></svg>'
+    ),
+  solflare:
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#FC7227"/><path d="M64 20c19 18 28 34 28 50a28 28 0 0 1-56 0c0-16 9-32 28-50zm0 26c-8 9-12 17-12 24a12 12 0 0 0 24 0c0-7-4-15-12-24z" fill="#FFFFFF"/></svg>'
+    ),
+  backpack:
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#E33E3F"/><path d="M46 36a18 18 0 0 1 36 0v6h6a14 14 0 0 1 14 14v38a14 14 0 0 1-14 14H40a14 14 0 0 1-14-14V56a14 14 0 0 1 14-14h6v-6zm10 6h16v-6a8 8 0 0 0-16 0v6zm8 18a12 12 0 1 0 0 24 12 12 0 0 0 0-24z" fill="#FFFFFF"/></svg>'
+    ),
+  'brave wallet':
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#FB542B"/><path d="M64 18l34 14-6 46-28 32-28-32-6-46L64 18zm0 18L44 45l4 27 16 18 16-18 4-27-20-9z" fill="#FFFFFF"/></svg>'
+    ),
+  solana:
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#13161C"/><path d="M32 84h56l10-12H42L32 84zm0-26h56l10-12H42L32 58zm66 0H42L32 70h56l10-12z" fill="#FFFFFF"/></svg>'
+    )
+};
+
+function resolveWalletIcon(name, rawIcon) {
+  if (typeof rawIcon === 'string' && (rawIcon.startsWith('data:image/') || rawIcon.startsWith('https://'))) {
+    return rawIcon;
+  }
+  const key = String(name || '').toLowerCase();
+  for (const [k, icon] of Object.entries(WALLET_FALLBACK_ICONS)) {
+    if (key.includes(k)) return icon;
+  }
+  return WALLET_FALLBACK_ICONS.solana;
+}
+
 function discoverWallets() {
   const found = [];
   const seen = new Set();
 
   for (const sw of state.standardWallets) {
     seen.add(sw.name.toLowerCase());
-    found.push({ name: sw.name, icon: sw.icon || null, kind: 'standard', wallet: sw });
+    found.push({
+      name: sw.name,
+      icon: resolveWalletIcon(sw.name, sw.icon),
+      kind: 'standard',
+      wallet: sw
+    });
   }
 
   const legacy = [
@@ -1342,11 +1387,21 @@ function discoverWallets() {
   for (const l of legacy) {
     if (l.provider && !seen.has(l.name.toLowerCase())) {
       seen.add(l.name.toLowerCase());
-      found.push({ name: l.name, icon: null, kind: 'legacy', provider: l.provider });
+      found.push({
+        name: l.name,
+        icon: resolveWalletIcon(l.name, l.provider.icon),
+        kind: 'legacy',
+        provider: l.provider
+      });
     }
   }
   if (found.length === 0 && window.solana) {
-    found.push({ name: 'Solana Wallet', icon: null, kind: 'legacy', provider: window.solana });
+    found.push({
+      name: 'Solana Wallet',
+      icon: resolveWalletIcon('Solana Wallet', window.solana.icon),
+      kind: 'legacy',
+      provider: window.solana
+    });
   }
   return found;
 }
@@ -1505,7 +1560,10 @@ function openWalletModal() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'wallet-item mono';
-      btn.innerHTML = `<span>${esc(w.name)}</span><span class="tiny pos">${w.kind === 'standard' ? 'Wallet Standard' : 'Detected'}</span>`;
+      const iconHtml = w.icon
+        ? `<img src="${esc(w.icon)}" alt="${esc(w.name)}" class="wallet-item-icon" />`
+        : `<span class="wallet-item-fallback">${esc(w.name.slice(0, 2).toUpperCase())}</span>`;
+      btn.innerHTML = `<span class="wallet-item-left">${iconHtml}<span>${esc(w.name)}</span></span><span class="tiny pos">${w.kind === 'standard' ? 'Wallet Standard' : 'Detected'}</span>`;
       btn.addEventListener('click', async () => {
         try {
           await connectWalletItem(w);
