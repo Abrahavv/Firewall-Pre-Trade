@@ -161,7 +161,7 @@ const COHORT_SPECS = [
   },
   {
     id: 'fresh_launch',
-    label: 'Fresh Launch (<7d, L >= $15K)',
+    label: 'Thin-Reserve or Fresh Pool (>=24h, L >= $15K)',
     minAgeDays: 1,
     minLiquidityUsd: 15_000,
     riskTier: 'HIGH',

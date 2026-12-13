@@ -134,7 +134,7 @@
     },
     {
       "id": "fresh_launch",
-      "label": "Fresh Launch (<7d, L >= $15K)",
+      "label": "Thin-Reserve or Fresh Pool (>=24h, L >= $15K)",
       "minAgeDays": 1,
       "minLiquidityUsd": 15000,
       "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=168&reserve_in_usd_min=15000&reserve_in_usd_max=40000&h24_volume_usd_min=50",

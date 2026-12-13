@@ -36,6 +36,7 @@ assert.equal(usdToCentsBigInt(19.99), 1999n, '19.99 must convert to exact 1999n 
 assert.equal(usdToCentsBigInt(114.99), 11499n, '114.99 must convert to exact 11499n cents');
 assert.equal(usdToCentsBigInt(259.85), 25985n, '259.85 must convert to exact 25985n cents');
 assert.equal(usdToCentsBigInt(19.999), 1999n, 'Sub-cent fraction 19.999 must floor fail-closed to 1999n');
+assert.equal(usdToCentsBigInt(1e25), 100_000_000_000_000_000n, 'Astronomical spoofed floats (>=1e21) must clamp cleanly without BigInt scientific-notation crash');
 
 // True Quarter-Kelly (1/4) verification
 assert.equal(
