@@ -1956,6 +1956,13 @@ async function init() {
   });
 
   await Promise.all([loadMatrix(), evaluate()]);
+
+  // Visibility-aware 60s live heartbeat so Live Liquidity Agent profiles & matrix rotate automatically without reload
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (document.activeElement === $('mintInput') || document.activeElement === $('bankrollInput')) return;
+    loadMatrix();
+  }, 60_000);
 }
 
 init();
