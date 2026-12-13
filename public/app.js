@@ -1,6 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
 const BASE58_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const EMBEDDED_MINT_RE = /(?:solscan\.io\/token\/|jup\.ag\/swap\/[A-Za-z0-9]+-|dexscreener\.com\/solana\/|birdeye\.so\/token\/)([1-9A-HJ-NP-Za-km-z]{32,44})/i;
+
+function extractMintCandidate(rawInput) {
+  const s = String(rawInput || '').trim();
+  if (BASE58_MINT_RE.test(s)) return s;
+  const urlMatch = s.match(EMBEDDED_MINT_RE);
+  if (urlMatch && BASE58_MINT_RE.test(urlMatch[1])) return urlMatch[1];
+  return null;
+}
 
 const state = {
   presets: [],
@@ -198,6 +207,7 @@ function renderPresets() {
       renderPresets();
       loadMatrix();
       evaluate();
+      scrollToVerdictHero();
     };
     card.addEventListener('click', activate);
     card.addEventListener('keydown', (e) => {
@@ -432,9 +442,21 @@ async function loadMatrix() {
   }
 }
 
+function scrollToVerdictHero() {
+  const mainEl = $('firewall-main');
+  const heroEl = document.querySelector('.hero');
+  if (mainEl) mainEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (heroEl) {
+    heroEl.classList.remove('audit-flash');
+    void heroEl.offsetWidth;
+    heroEl.classList.add('audit-flash');
+  }
+}
+
 /* ---------- Universal SPL & Token-2022 Command Picker (Instant 34-Asset + Onchain Search) ---------- */
-function selectSearchedMint(mint, meta = null) {
+function selectSearchedMint(mint, meta = null, shouldScroll = false) {
   if (!mint) return;
+  clearTimeout(searchTimer);
   readAndSyncBankrollInput();
   state.mint = mint;
   $('mintInput').value = '';
@@ -446,6 +468,7 @@ function selectSearchedMint(mint, meta = null) {
   renderPresets();
   renderMatrix();
   evaluate();
+  if (shouldScroll) scrollToVerdictHero();
 }
 
 function renderDropdownItems(list, emptyLabel) {
@@ -492,10 +515,14 @@ function renderDropdownItems(list, emptyLabel) {
 
   dd.querySelectorAll('.search-item').forEach((el) => {
     const pick = () =>
-      selectSearchedMint(el.dataset.mint, {
-        symbol: el.dataset.sym,
-        imageUrl: el.dataset.img || null
-      });
+      selectSearchedMint(
+        el.dataset.mint,
+        {
+          symbol: el.dataset.sym,
+          imageUrl: el.dataset.img || null
+        },
+        true
+      );
     el.addEventListener('click', pick);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1642,7 +1669,12 @@ async function init() {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!dd.hidden && state.searchKbdIdx >= 0 && items[state.searchKbdIdx]) {
-        selectSearchedMint(items[state.searchKbdIdx].dataset.mint);
+        const chosen = items[state.searchKbdIdx];
+        selectSearchedMint(
+          chosen.dataset.mint,
+          { symbol: chosen.dataset.sym, imageUrl: chosen.dataset.img || null },
+          true
+        );
         return;
       }
       $('evaluateBtn').click();
@@ -1770,33 +1802,65 @@ async function init() {
   });
 
   $('evaluateBtn').addEventListener('click', async () => {
+    clearTimeout(searchTimer);
+    showError('');
     const raw = $('mintInput').value.trim();
+
+    // Case 1: Empty search box -> re-audit currently selected chip asset + bankroll & scroll to Stage 2 Verdict
     if (!raw) {
       readAndSyncBankrollInput();
       $('searchDropdown').hidden = true;
       loadMatrix();
-      evaluate();
+      await evaluate();
+      scrollToVerdictHero();
       return;
     }
-    if (!BASE58_MINT_RE.test(raw)) {
+
+    // Case 2: Raw Base58 Solana mint OR pasted Solscan/Jupiter/DexScreener/Birdeye URL
+    const extractedMint = extractMintCandidate(raw);
+    if (extractedMint) {
+      state.mint = extractedMint;
+      $('mintInput').value = '';
+      $('clearMintBtn').hidden = true;
+      readAndSyncBankrollInput();
+      $('searchDropdown').hidden = true;
+      const known = state.matrixRows.find((r) => r.mint === extractedMint);
+      updateSelectorChip(known || { symbol: shortMint(extractedMint), imageUrl: null });
+      renderPresets();
+      loadMatrix();
+      await evaluate();
+      scrollToVerdictHero();
+      return;
+    }
+
+    // Case 3: Ticker or name query -> resolve via local catalog or live CoinGecko Onchain search
+    if (raw.length < 2) {
+      showError('Enter at least 2 characters to search by ticker/name, or paste a valid Solana Base58 mint.');
+      return;
+    }
+
+    $('evaluateBtn').disabled = true;
+    $('evaluateBtn').textContent = 'Searching...';
+    try {
       await runTokenSearch(raw);
       const firstMatch = $('searchDropdown').querySelector('.search-item');
-      if (firstMatch && raw.length >= 2) {
-        selectSearchedMint(firstMatch.dataset.mint, {
-          symbol: firstMatch.dataset.sym,
-          imageUrl: firstMatch.dataset.img || null
-        });
+      if (firstMatch) {
+        selectSearchedMint(
+          firstMatch.dataset.mint,
+          {
+            symbol: firstMatch.dataset.sym,
+            imageUrl: firstMatch.dataset.img || null
+          },
+          true
+        );
+      } else {
+        $('searchDropdown').hidden = true;
+        showError(`No Solana SPL / Token-2022 pool found for "${raw}". Paste a valid Base58 mint address (32–44 chars).`);
       }
-      return;
+    } finally {
+      $('evaluateBtn').disabled = false;
+      $('evaluateBtn').textContent = 'Audit ⟶';
     }
-    state.mint = raw;
-    $('mintInput').value = '';
-    $('clearMintBtn').hidden = true;
-    readAndSyncBankrollInput();
-    $('searchDropdown').hidden = true;
-    renderPresets();
-    loadMatrix();
-    evaluate();
   });
 
   // Copy Mint button in Hero

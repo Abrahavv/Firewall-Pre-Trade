@@ -659,7 +659,13 @@ html, body {
   border-radius: var(--radius-md);
   padding: 20px;
   margin-bottom: 16px;
+  transition: border-color 0.25s ease;
 }
+@keyframes auditPulse {
+  0% { border-color: #ffffff; }
+  100% { border-color: var(--border-subtle); }
+}
+.hero.audit-flash { animation: auditPulse 0.9s ease-out; }
 
 .hero-top {
   display: grid;
