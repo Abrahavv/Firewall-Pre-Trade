@@ -555,14 +555,13 @@ async function runTokenSearch(query) {
     openCatalogPicker();
     return;
   }
-  if (BASE58_MINT_RE.test(q)) {
-    dd.hidden = true;
-    state.searchKbdIdx = -1;
-    return;
-  }
+
+  // Extract raw Solana CA even if user pasted a Solscan/Jupiter/DexScreener/Birdeye URL
+  const directCa = extractMintCandidate(q);
+  const effectiveQuery = directCa || q;
 
   // Instant local catalog filter while remote CoinGecko search runs
-  const lower = q.toLowerCase();
+  const lower = effectiveQuery.toLowerCase();
   const localHits = state.matrixRows
     .filter(
       (r) =>
@@ -583,15 +582,19 @@ async function runTokenSearch(query) {
     }));
   if (localHits.length > 0) {
     renderDropdownItems(localHits, '');
+    if (directCa) return;
+  } else if (directCa) {
+    dd.innerHTML = `<div class="tiny muted" style="padding:10px 12px;">Resolving Solana CA <span class="mono">${esc(shortMint(directCa))}</span> live on CoinGecko...</div>`;
+    dd.hidden = false;
   }
-  if (q.length < 2) return;
+  if (effectiveQuery.length < 2) return;
 
   const seq = ++state.searchSeq;
   if (searchAbort) searchAbort.abort();
   searchAbort = new AbortController();
 
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+    const res = await fetch(`/api/search?q=${encodeURIComponent(effectiveQuery)}`, {
       signal: searchAbort.signal
     });
     if (!res.ok || seq !== state.searchSeq) return;
@@ -599,7 +602,7 @@ async function runTokenSearch(query) {
     if (seq !== state.searchSeq) return;
     renderDropdownItems(
       data.results || [],
-      `No Solana SPL / Token-2022 pools found for "${q}". Paste any Base58 mint directly.`
+      `No Solana SPL / Token-2022 pools found for "${effectiveQuery}". Paste any Solana CA directly.`
     );
   } catch {}
 }

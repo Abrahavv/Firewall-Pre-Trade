@@ -326,6 +326,15 @@ try {
     'Every search result must include direct Solscan token link'
   );
 
+  // Direct external Solana CA lookup (JUP - not in the 34-asset catalog)
+  const jupCa = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const caRes = await fetch(`http://localhost:${PORT}/api/search?q=${jupCa}`);
+  assert.equal(caRes.status, 200, 'Expected 200 OK for direct CA search');
+  const caJson = await caRes.json();
+  assert.equal(caJson.results[0]?.mint, jupCa, 'Direct CA search must resolve arbitrary Solana mint');
+  assert.equal(caJson.results[0]?.symbol, 'JUP', 'Direct CA search must return exact onchain symbol (JUP)');
+  assert.ok(caJson.results[0]?.priceUsd > 0, 'Direct CA search must return live USD price');
+
   const svgRes = await fetch(`http://localhost:${PORT}/api/card.svg?mint=${nvdaxMint}&bankroll=25000`);
   assert.equal(svgRes.status, 200);
   const svgTxt = await svgRes.text();
