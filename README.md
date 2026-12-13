@@ -75,11 +75,11 @@ node server.mjs
    - **Slot 1 (`BACKPACK PERP`):** Automatically selects the deepest liquid approved pool with an active non-dislocated Backpack Perp (`|basisBps| < 500`, e.g., `MU`, `NVDAx`).
    - **Slot 2 (`AMM 1% + TWAP`):** Automatically selects the most actively traded RWA/Equity pool genuinely constrained by `AMM_SLIPPAGE_CAP` at `$100K` bankroll (e.g., `GLDx`, `AAPLx`).
    - **Slot 3 (`STONKS`):** Automatically selects the highest-volume active Solana Stonk (`STONK`, `ZCAT`, `RAYCAT`, `PURR`, `SNDK`, `ALLINU`).
-   - **Slot 4 (`THIN POOL VETO` → `THINNEST POOL WATCH`):** Automatically tracks the thinnest vetoed pool (`< $15K` TVL, e.g., `SNDKx`). The moment that pool gains $\ge \$15\text{K}$ liquidity and clears all 5 gates, the agent rotates it out and promotes the next thin/vetoed pool (or switches to `THINNEST POOL WATCH` if `0/34` pools are vetoed). Every card displays its live circular coin icon, real-time TVL, and direct `Solscan ↗` link.
-2. **Live 34-Asset Sortable Matrix (`/api/matrix`) + Aevo Command Selector:**
-   - Covers **17 xStocks (Token-2022)**, **7 Native Backpack Securities** (including Pre-IPO `ANT`, `SPCX`, `OPENAI`), **6 Solana Stonks**, and **4 Treasuries, Gold & Hard Money** (`USDY`, `XAUt0`, `GLDx`, `cbBTC`) — with **100% `$0.00`-diff parity** between Stage 1 Matrix and Stage 2 Risk Audit.
-   - Clickable sortable columns (`Asset`, `Spot & 24h`, `Pool TVL`, `Backpack Security Perp`, `Survival`, `S_max`), instant niche tabs, live Backpack mark/basis/funding APR overlay (with `DISLOCATED` warning when `|basis| >= 500 bps`), and direct `Solscan ↗` links on every row.
-   - Clean Aevo Command Selector (`[Icon] NVDAx ▾`) opens an instant 34-asset picker or searches **any** Solana SPL / Token-2022 mint on CoinGecko Onchain.
+   - **Slot 4 (`THIN POOL VETO` → `THINNEST POOL WATCH`):** Automatically tracks the thinnest vetoed pool (`< $15K` TVL, e.g., `SNDK` / `SNDKx`). The moment a pool gains $\ge \$15\text{K}$ liquidity and clears all 5 gates, the agent rotates it out and promotes the next thin/vetoed pool (or switches to `THINNEST POOL WATCH` if `0/34` pools are vetoed). Refreshes automatically every **60s** while visible, displaying each token's live circular icon, real-time TVL, and direct `Solscan ↗` link.
+2. **Live 34-Asset Sortable Matrix (`/api/matrix`) + Universal CA Command Selector:**
+   - Covers **17 xStocks (Token-2022)**, **7 Native Backpack Securities** (including Pre-IPO `ANT`, `SPCX`, `OPENAI`), **6 Solana Stonks**, and **4 Treasuries, Gold & Hard Money** (`USDY`, `XAUt0`, `GLDx`, `cbBTC`) — with **100% `$0.00`-diff parity** between Stage 1 Matrix and Stage 2 Risk Audit and fail-closed capping of spoofed exotic-pair TVL (`activePoolReserveUsd <= totalReserveUsd`).
+   - Clickable sortable columns (`Asset`, `Spot & 24h`, `Pool TVL`, `Backpack Security Perp`, `Survival`, `S_max`), live **Market Cap (`MCap / FDV`)**, instant niche tabs, live Backpack mark/basis/funding APR overlay (with `DISLOCATED` warning when `|basis| >= 500 bps`), and direct `Solscan ↗` links on every row.
+   - Clean Aevo Command Selector (`[Icon] NVDAx ▾`) resolves **any Solana CA** (Base58 mint or pasted Solscan/Jupiter/DexScreener/Birdeye URL) directly against CoinGecko Onchain (`51M+` tokens) with instant icon, price, TVL, `MCap / FDV`, and 1-click audit.
 3. **Pure SVG Quantitative Analytics (`0 KB` Chart Libraries):**
    - **Interactive `24H` / `72H` / `7D` Pool Price Chart (`Area` & `Candles`):** Quote-token aware (`&token=quote` for pools like `ZEC / ZCAT`) with canonical 1-hour volatility scaling so chart zoom **never mutates $S_{\max}$**.
    - **Anti-Survivorship Cohort Curve (`<24h → 180d+`)** vs. the `55.0%` veto floor ($p_{\min}$) + **$S_{\max}$ Brake Waterfall**.
@@ -88,8 +88,8 @@ node server.mjs
 4. **Physically Capped Execution + Live `Test 403 Breach` (`/api/swap`):**
    - Order numeric input, `25% / 50% / 75% / MAX` pills, and range slider hard-locked at `$0.01` precision to `[0, S_max]`.
    - **1-Click `Test 403 Breach`:** Intentionally sends an unsafe over-cap order to `POST /api/swap` to demonstrate live server **`HTTP 403 Forbidden`** enforcement and display exact AMM slippage loss avoided (`Without Firewall` vs. `With Firewall`).
-   - **Server-Verified Jupiter Swap v1 Quote** (with `BigInt` atomic-to-decimal human-readable output via `tokenDecimals`) + **Free Solana Devnet Memo Proof** (auto-checks Devnet SOL balance and attempts airdrop if empty).
-5. **1200×630 Verdict SVG Card (`/api/card.svg`) + 1-Click Share on X:**
+   - **Server-Verified Jupiter Swap v1 Quote** (with `BigInt` atomic-to-decimal human-readable output via `tokenDecimals`) + **Free Solana Devnet Memo Proof** via **Solana Wallet Standard** with official wallet icons (auto-checks Devnet SOL balance and attempts airdrop if empty).
+5. **1200×630 Verdict SVG Card (`/api/card.svg`), `How It Works`, Collapsed `FAQs` & 1-Click Share on X:**
    - Server-rendered shareable SVG card with live $S_{\max}$, binding brake, empirical survival, SHA-256 digest, and CoinGecko attribution; X share automatically attaches both the deep-link URL and direct `Solscan` token URL.
 
 ---
