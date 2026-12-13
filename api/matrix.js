@@ -45,6 +45,8 @@ export default async function handler(req, res) {
         imageUrl: tok.imageUrl,
         priceUsd: tok.priceUsd,
         priceChange24hPct: tok.priceChange24hPct,
+        marketCapUsd: tok.marketCapUsd || 0,
+        fdvUsd: tok.fdvUsd || 0,
         activePoolReserveUsd: tok.activePoolReserveUsd,
         volume24hUsd: tok.volume24hUsd,
         poolAgeDays: tok.seasonedAgeDays ?? tok.poolAgeDays,

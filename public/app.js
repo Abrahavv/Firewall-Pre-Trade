@@ -70,9 +70,18 @@ function fmtUsd(n) {
 
 function fmtCompactUsd(n) {
   const v = Number(n || 0);
+  if (v >= 1_000_000_000) return `$${(v / 1_000_000_000).toFixed(2)}B`;
   if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
   if (v >= 1_000) return `$${(v / 1_000).toFixed(1)}K`;
   return `$${v.toFixed(0)}`;
+}
+
+function fmtMcapLabel(marketCapUsd, fdvUsd) {
+  const mc = Number(marketCapUsd || 0);
+  const fdv = Number(fdvUsd || 0);
+  if (mc > 0) return `MCap ${fmtCompactUsd(mc)}`;
+  if (fdv > 0) return `FDV ${fmtCompactUsd(fdv)}`;
+  return '';
 }
 
 function fmtPrice(n) {
@@ -371,7 +380,7 @@ function renderMatrix() {
         </td>
         <td>
           <div>${fmtPrice(r.priceUsd)}</div>
-          <div class="tiny ${chg >= 0 ? 'pos' : 'neg'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</div>
+          <div class="tiny"><span class="${chg >= 0 ? 'pos' : 'neg'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>${fmtMcapLabel(r.marketCapUsd, r.fdvUsd) ? ` <span class="muted">· ${esc(fmtMcapLabel(r.marketCapUsd, r.fdvUsd))}</span>` : ''}</div>
         </td>
         <td>${renderMiniSparkline(chg, r.mint)}</td>
         <td>
@@ -490,6 +499,10 @@ function renderDropdownItems(list, emptyLabel) {
         : `<span class="asset-cell-fallback mono">${esc(String(item.symbol || '?').slice(0, 2))}</span>`;
       const px = item.priceUsd ?? localMatch?.priceUsd ?? null;
       const tvl = item.poolReserveUsd ?? localMatch?.activePoolReserveUsd ?? null;
+      const mcapStr = fmtMcapLabel(
+        item.marketCapUsd ?? localMatch?.marketCapUsd,
+        item.fdvUsd ?? localMatch?.fdvUsd
+      );
       return `
       <div class="search-item" role="option" tabindex="0" data-idx="${idx}" data-mint="${esc(item.mint)}" data-sym="${esc(item.symbol || '')}" data-img="${esc(img || '')}">
         <div class="search-item-left">
@@ -503,7 +516,7 @@ function renderDropdownItems(list, emptyLabel) {
         <div class="search-item-right">
           <div class="mono tiny" style="text-align:right;">
             ${px ? `<div>${esc(fmtPrice(px))}</div>` : ''}
-            ${tvl ? `<div class="muted">TVL ${esc(fmtCompactUsd(tvl))}</div>` : '<div class="pos">Catalog</div>'}
+            ${tvl ? `<div class="muted">TVL ${esc(fmtCompactUsd(tvl))}${mcapStr ? ` · ${esc(mcapStr)}` : ''}</div>` : '<div class="pos">Catalog</div>'}
           </div>
           <a class="solscan-link mono" data-stop-prop href="${esc(solUrl)}" target="_blank" rel="noopener noreferrer" title="View ${esc(item.symbol)} on Solscan">Solscan ↗</a>
         </div>
@@ -1056,6 +1069,16 @@ function renderVerdict(v) {
   const chg = Number(tok.priceChange24hPct || 0);
   $('tokenChange24h').textContent = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% (24h)`;
   $('tokenChange24h').className = `mono tiny ${chg >= 0 ? 'pos' : 'neg'}`;
+  const mcapText = fmtMcapLabel(tok.marketCapUsd, tok.fdvUsd);
+  const mcapEl = $('tokenMcap');
+  if (mcapEl) {
+    if (mcapText) {
+      mcapEl.textContent = mcapText;
+      mcapEl.hidden = false;
+    } else {
+      mcapEl.hidden = true;
+    }
+  }
   $('heroSolscanLink').href = solUrl;
   $('heroSolscanLink').textContent = `${shortMint(tok.mint)} · Solscan ↗`;
   $('searchSolscanLink').href = solUrl;
