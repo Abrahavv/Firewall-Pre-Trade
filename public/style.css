@@ -805,8 +805,13 @@ html, body {
   border-left: 1px solid var(--border-subtle);
   border-right: 1px solid var(--border-subtle);
 }
-.sankey-kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-.sankey-kpi-hero { font-size: 28px; }
+.sankey-kpi-val { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.sankey-kpi-hero { font-size: 32px; }
+.sankey-stage {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 6px 0 2px;
+}
 
 @media (max-width: 768px) {
   .sankey-kpis { grid-template-columns: 1fr; gap: 10px; }

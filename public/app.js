@@ -900,89 +900,105 @@ function renderCapitalSankey(verdict) {
   $('sankeyKpiProtected').textContent = fmtUsd(toUsd(protectedTotalCents));
   $('sankeyKpiRate').textContent = `${toPct(protectedTotalCents)}%`;
 
-  const W = 1160, H = 248;
-  const topY = 36, totalH = 194;
-  const xL = 236, xC = 572, xR = 908, barW = 14;
-  const gap = 8;
+  const W = 980, H = 380;
+  const topY = 48, totalH = 308;
+  const centerTopY = 62, centerH = 280;
+  const xL = 228, xC = 481, xR = 734, barW = 16;
+  const gap = 22;
 
-  const leftNodes = [
-    {
-      id: 'smax_in',
-      label: 'Approved S_max Cap',
-      cents: sMaxCents,
-      color: sMaxCents > 0n ? '#ffffff' : '#2c323e',
-      ribbonOpacity: '0.18',
-      desc: 'Cleared through all 5 fail-closed pre-trade gates'
-    },
-    {
-      id: 'brake_trim',
-      label: `Brake Trim (${verdict.bindingBrake.replace(/_/g, ' ')})`,
-      cents: brakeTrimCents,
-      color: brakeTrimCents > 0n ? '#eab308' : '#2c323e',
-      ribbonOpacity: '0.18',
-      desc: 'Excess risk cut by Quarter-Kelly, AMM 1% Reserve Cap, or Veto'
-    },
+  const rawLeft = [
+    ...(sMaxCents > 0n
+      ? [
+          {
+            id: 'smax_in',
+            label: 'Approved S_max Cap',
+            cents: sMaxCents,
+            color: '#ffffff',
+            ribbonOpacity: '0.20',
+            desc: 'Cleared through all 5 fail-closed pre-trade gates'
+          }
+        ]
+      : []),
+    ...(brakeTrimCents > 0n
+      ? [
+          {
+            id: 'brake_trim',
+            label: isVeto ? `Veto Shield (${verdict.bindingBrake.replace(/_/g, ' ')})` : `Brake Saved (${verdict.bindingBrake.replace(/_/g, ' ')})`,
+            cents: brakeTrimCents,
+            color: isVeto ? '#ef4444' : '#eab308',
+            ribbonOpacity: '0.22',
+            desc: 'Excess risk blocked by Quarter-Kelly, AMM 1% Reserve Cap, or Veto Gate'
+          }
+        ]
+      : []),
     {
       id: 'noruin_floor',
       label: '90% No-Ruin Shield',
       cents: noRuinVaultCents,
       color: '#22c55e',
-      ribbonOpacity: '0.18',
-      desc: 'Theorem 1 (no_ruin_cap): 90% of bankroll never exposed to 1 trade'
+      ribbonOpacity: '0.20',
+      desc: 'Theorem 1 (no_ruin_cap): 90% of bankroll never exposed to a single trade'
     }
   ];
 
-  const rightNodes = [
-    {
-      id: 'friction_out',
-      label: 'AMM Impact + 30bps Fee',
-      cents: rawFrictionCents,
-      color: rawFrictionCents > 0n ? '#ef4444' : '#2c323e',
-      ribbonOpacity: '0.26',
-      desc: `x·y=k slippage (${(ammImpactRate * 100).toFixed(2)}%) + 0.30% Solana LP fee`
-    },
-    {
-      id: 'net_spot_out',
-      label: `Net ${verdict.token?.symbol || 'Spot'} Delivered`,
-      cents: netSpotCents,
-      color: netSpotCents > 0n ? '#ffffff' : '#2c323e',
-      ribbonOpacity: '0.17',
-      desc: 'Net effective USD value delivered after AMM slippage & LP fee'
-    },
+  const rawRight = [
+    ...(rawFrictionCents > 0n
+      ? [
+          {
+            id: 'friction_out',
+            label: 'AMM Impact + 30bps Fee',
+            cents: rawFrictionCents,
+            color: '#ef4444',
+            ribbonOpacity: '0.28',
+            desc: `x·y=k slippage (${(ammImpactRate * 100).toFixed(2)}%) + 0.30% Solana LP fee`
+          }
+        ]
+      : []),
+    ...(netSpotCents > 0n
+      ? [
+          {
+            id: 'net_spot_out',
+            label: `Net ${verdict.token?.symbol || 'Spot'} Delivered`,
+            cents: netSpotCents,
+            color: '#ffffff',
+            ribbonOpacity: '0.19',
+            desc: 'Net effective USD value delivered after AMM slippage & LP fee'
+          }
+        ]
+      : []),
     {
       id: 'protected_out',
       label: 'Protected Vault Capital',
       cents: protectedTotalCents,
       color: '#22c55e',
-      ribbonOpacity: '0.22',
+      ribbonOpacity: '0.24',
       desc: 'Unexposed liquid capital preserved for compounding & TWAP reserves'
     }
   ];
 
-  // Compute proportional pixel heights with minimum visibility for non-zero slices
-  function layoutStack(nodes, availH, withGap) {
-    const activeGaps = withGap ? gap * (nodes.length - 1) : 0;
-    const usable = availH - activeGaps;
-    const rawHeights = nodes.map((n) => {
-      if (n.cents <= 0n) return 3;
-      return Math.max(7, (Number(n.cents) / Math.max(1, Number(bCents))) * usable);
+  // Perceptual height scaling (power 0.62 + 40px floor) so 0.1%–10% flows stay tall, legible & uncrushed
+  function layoutStack(nodes, startY, spanH, gapPx) {
+    const totalGaps = gapPx * Math.max(0, nodes.length - 1);
+    const usable = spanH - totalGaps;
+    const weights = nodes.map((n) => {
+      const share = Math.max(0.001, Number(n.cents) / Math.max(1, Number(bCents)));
+      return Math.max(0.14, Math.pow(share, 0.62));
     });
-    const sumRaw = rawHeights.reduce((a, b) => a + b, 0);
-    const scale = sumRaw > 0 ? usable / sumRaw : 1;
-    let curY = topY;
+    const wSum = weights.reduce((a, b) => a + b, 0);
+    let curY = startY;
     return nodes.map((n, idx) => {
-      const h = rawHeights[idx] * scale;
+      const h = (weights[idx] / wSum) * usable;
       const y0 = curY;
       const y1 = curY + h;
-      curY = y1 + (withGap ? gap : 0);
+      curY = y1 + gapPx;
       return { ...n, y0, y1, h };
     });
   }
 
-  const leftStack = layoutStack(leftNodes, totalH, true);
-  const centerInStack = layoutStack(leftNodes, totalH, false);
-  const centerOutStack = layoutStack(rightNodes, totalH, false);
-  const rightStack = layoutStack(rightNodes, totalH, true);
+  const leftStack = layoutStack(rawLeft, topY, totalH, gap);
+  const centerInStack = layoutStack(rawLeft, centerTopY, centerH, 0);
+  const centerOutStack = layoutStack(rawRight, centerTopY, centerH, 0);
+  const rightStack = layoutStack(rawRight, topY, totalH, gap);
 
   const bezierRibbon = (xA, y0a, y1a, xB, y0b, y1b) => {
     const mx = ((xA + xB) / 2).toFixed(1);
@@ -997,7 +1013,7 @@ function renderCapitalSankey(verdict) {
     const d = bezierRibbon(xL + barW, ln.y0, ln.y1, xC, cn.y0, cn.y1);
     const tipIdx = tipMap.length;
     tipMap.push(ln);
-    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${ln.color}" fill-opacity="${ln.cents > 0n ? ln.ribbonOpacity : '0.05'}"/>`;
+    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${ln.color}" fill-opacity="${ln.ribbonOpacity}"/>`;
   });
 
   rightStack.forEach((rn, i) => {
@@ -1005,59 +1021,30 @@ function renderCapitalSankey(verdict) {
     const d = bezierRibbon(xC + barW, cn.y0, cn.y1, xR, rn.y0, rn.y1);
     const tipIdx = tipMap.length;
     tipMap.push(rn);
-    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${rn.color}" fill-opacity="${rn.cents > 0n ? rn.ribbonOpacity : '0.05'}"/>`;
+    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${rn.color}" fill-opacity="${rn.ribbonOpacity}"/>`;
   });
 
   let barsAndLabels = `
-    <text x="${(xC + barW / 2).toFixed(1)}" y="22" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">TOTAL BANKROLL ${esc(fmtUsd(toUsd(bCents)))}</text>
-    <rect x="${xC}" y="${topY}" width="${barW}" height="${totalH}" rx="4" fill="#ffffff"/>
+    <text x="${(xC + barW / 2).toFixed(1)}" y="${centerTopY - 14}" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">TOTAL BANKROLL ${esc(fmtUsd(toUsd(bCents)))}</text>
+    <rect x="${xC}" y="${centerTopY}" width="${barW}" height="${centerH}" rx="5" fill="#ffffff"/>
   `;
 
-  // Anti-collision label Y layout so adjacent thin slices never overlap text
-  function resolveLabelYs(stack, minSep = 30) {
-    const ys = stack.map((n) => (n.y0 + n.y1) / 2);
-    for (let i = 1; i < ys.length; i++) {
-      if (ys[i] - ys[i - 1] < minSep) ys[i] = ys[i - 1] + minSep;
-    }
-    if (ys[ys.length - 1] > H - 20) {
-      ys[ys.length - 1] = H - 20;
-      for (let i = ys.length - 2; i >= 0; i--) {
-        if (ys[i + 1] - ys[i] < minSep) ys[i] = ys[i + 1] - minSep;
-      }
-    }
-    return ys;
-  }
-
-  const leftLabelYs = resolveLabelYs(leftStack, 31);
-  const rightLabelYs = resolveLabelYs(rightStack, 31);
-
-  leftStack.forEach((ln, idx) => {
-    const barMidY = (ln.y0 + ln.y1) / 2;
-    const lblY = leftLabelYs[idx];
-    const leader =
-      Math.abs(lblY - barMidY) > 4
-        ? `<polyline fill="none" stroke="#2c323e" stroke-width="1" points="${(xL - 9).toFixed(1)},${lblY.toFixed(1)} ${(xL - 4).toFixed(1)},${barMidY.toFixed(1)} ${xL},${barMidY.toFixed(1)}"/>`
-        : '';
+  leftStack.forEach((ln) => {
+    const midY = (ln.y0 + ln.y1) / 2;
     barsAndLabels += `
-      <rect x="${xL}" y="${ln.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, ln.h).toFixed(1)}" rx="3" fill="${ln.color}"/>
-      ${leader}
-      <text x="${xL - 12}" y="${(lblY - 2).toFixed(1)}" text-anchor="end" fill="${ln.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(ln.label)}</text>
-      <text x="${xL - 12}" y="${(lblY + 11).toFixed(1)}" text-anchor="end" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">${esc(fmtUsd(toUsd(ln.cents)))} (${toPct(ln.cents)}%)</text>
+      <rect x="${xL}" y="${ln.y0.toFixed(1)}" width="${barW}" height="${ln.h.toFixed(1)}" rx="5" fill="${ln.color}"/>
+      <text x="${xL - 14}" y="${(midY - 3).toFixed(1)}" text-anchor="end" fill="#ffffff" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">${esc(ln.label)}</text>
+      <text x="${xL - 14}" y="${(midY + 13).toFixed(1)}" text-anchor="end" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="11">${esc(fmtUsd(toUsd(ln.cents)))} (${toPct(ln.cents)}%)</text>
     `;
   });
 
-  rightStack.forEach((rn, idx) => {
-    const barMidY = (rn.y0 + rn.y1) / 2;
-    const lblY = rightLabelYs[idx];
-    const leader =
-      Math.abs(lblY - barMidY) > 4
-        ? `<polyline fill="none" stroke="#2c323e" stroke-width="1" points="${xR + barW},${barMidY.toFixed(1)} ${(xR + barW + 4).toFixed(1)},${barMidY.toFixed(1)} ${(xR + barW + 9).toFixed(1)},${lblY.toFixed(1)}"/>`
-        : '';
+  rightStack.forEach((rn) => {
+    const midY = (rn.y0 + rn.y1) / 2;
+    const valColor = rn.id === 'protected_out' ? '#22c55e' : rn.id === 'friction_out' ? '#ef4444' : '#ffffff';
     barsAndLabels += `
-      <rect x="${xR}" y="${rn.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, rn.h).toFixed(1)}" rx="3" fill="${rn.color}"/>
-      ${leader}
-      <text x="${xR + barW + 12}" y="${(lblY - 2).toFixed(1)}" text-anchor="start" fill="${rn.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(rn.label)}</text>
-      <text x="${xR + barW + 12}" y="${(lblY + 11).toFixed(1)}" text-anchor="start" fill="${rn.id === 'protected_out' ? '#22c55e' : rn.id === 'friction_out' && rn.cents > 0n ? '#ef4444' : '#8b929e'}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">${esc(fmtUsd(toUsd(rn.cents)))} (${toPct(rn.cents)}%)</text>
+      <rect x="${xR}" y="${rn.y0.toFixed(1)}" width="${barW}" height="${rn.h.toFixed(1)}" rx="5" fill="${rn.color}"/>
+      <text x="${xR + barW + 14}" y="${(midY - 3).toFixed(1)}" text-anchor="start" fill="#ffffff" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">${esc(rn.label)}</text>
+      <text x="${xR + barW + 14}" y="${(midY + 13).toFixed(1)}" text-anchor="start" fill="${valColor}" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">${esc(fmtUsd(toUsd(rn.cents)))} (${toPct(rn.cents)}%)</text>
     `;
   });
 
