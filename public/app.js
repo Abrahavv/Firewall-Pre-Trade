@@ -637,7 +637,7 @@ function renderAssetChart(candles, token) {
     return;
   }
 
-  const padL = 58, padR = 12, padT = 14, padB = 22;
+  const padL = 68, padR = 12, padT = 14, padB = 22;
   const priceH = 122;
   const volTop = padT + priceH + 8;
   const volH = H - padB - volTop;
@@ -1013,21 +1013,51 @@ function renderCapitalSankey(verdict) {
     <rect x="${xC}" y="${topY}" width="${barW}" height="${totalH}" rx="4" fill="#ffffff"/>
   `;
 
-  leftStack.forEach((ln) => {
-    const midY = (ln.y0 + ln.y1) / 2;
+  // Anti-collision label Y layout so adjacent thin slices never overlap text
+  function resolveLabelYs(stack, minSep = 30) {
+    const ys = stack.map((n) => (n.y0 + n.y1) / 2);
+    for (let i = 1; i < ys.length; i++) {
+      if (ys[i] - ys[i - 1] < minSep) ys[i] = ys[i - 1] + minSep;
+    }
+    if (ys[ys.length - 1] > H - 20) {
+      ys[ys.length - 1] = H - 20;
+      for (let i = ys.length - 2; i >= 0; i--) {
+        if (ys[i + 1] - ys[i] < minSep) ys[i] = ys[i + 1] - minSep;
+      }
+    }
+    return ys;
+  }
+
+  const leftLabelYs = resolveLabelYs(leftStack, 31);
+  const rightLabelYs = resolveLabelYs(rightStack, 31);
+
+  leftStack.forEach((ln, idx) => {
+    const barMidY = (ln.y0 + ln.y1) / 2;
+    const lblY = leftLabelYs[idx];
+    const leader =
+      Math.abs(lblY - barMidY) > 4
+        ? `<polyline fill="none" stroke="#2c323e" stroke-width="1" points="${(xL - 9).toFixed(1)},${lblY.toFixed(1)} ${(xL - 4).toFixed(1)},${barMidY.toFixed(1)} ${xL},${barMidY.toFixed(1)}"/>`
+        : '';
     barsAndLabels += `
       <rect x="${xL}" y="${ln.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, ln.h).toFixed(1)}" rx="3" fill="${ln.color}"/>
-      <text x="${xL - 10}" y="${(midY - 2).toFixed(1)}" text-anchor="end" fill="${ln.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(ln.label)}</text>
-      <text x="${xL - 10}" y="${(midY + 11).toFixed(1)}" text-anchor="end" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">${esc(fmtUsd(toUsd(ln.cents)))} (${toPct(ln.cents)}%)</text>
+      ${leader}
+      <text x="${xL - 12}" y="${(lblY - 2).toFixed(1)}" text-anchor="end" fill="${ln.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(ln.label)}</text>
+      <text x="${xL - 12}" y="${(lblY + 11).toFixed(1)}" text-anchor="end" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">${esc(fmtUsd(toUsd(ln.cents)))} (${toPct(ln.cents)}%)</text>
     `;
   });
 
-  rightStack.forEach((rn) => {
-    const midY = (rn.y0 + rn.y1) / 2;
+  rightStack.forEach((rn, idx) => {
+    const barMidY = (rn.y0 + rn.y1) / 2;
+    const lblY = rightLabelYs[idx];
+    const leader =
+      Math.abs(lblY - barMidY) > 4
+        ? `<polyline fill="none" stroke="#2c323e" stroke-width="1" points="${xR + barW},${barMidY.toFixed(1)} ${(xR + barW + 4).toFixed(1)},${barMidY.toFixed(1)} ${(xR + barW + 9).toFixed(1)},${lblY.toFixed(1)}"/>`
+        : '';
     barsAndLabels += `
       <rect x="${xR}" y="${rn.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, rn.h).toFixed(1)}" rx="3" fill="${rn.color}"/>
-      <text x="${xR + barW + 10}" y="${(midY - 2).toFixed(1)}" text-anchor="start" fill="${rn.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(rn.label)}</text>
-      <text x="${xR + barW + 10}" y="${(midY + 11).toFixed(1)}" text-anchor="start" fill="${rn.id === 'protected_out' ? '#22c55e' : rn.id === 'friction_out' && rn.cents > 0n ? '#ef4444' : '#8b929e'}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">${esc(fmtUsd(toUsd(rn.cents)))} (${toPct(rn.cents)}%)</text>
+      ${leader}
+      <text x="${xR + barW + 12}" y="${(lblY - 2).toFixed(1)}" text-anchor="start" fill="${rn.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(rn.label)}</text>
+      <text x="${xR + barW + 12}" y="${(lblY + 11).toFixed(1)}" text-anchor="start" fill="${rn.id === 'protected_out' ? '#22c55e' : rn.id === 'friction_out' && rn.cents > 0n ? '#ef4444' : '#8b929e'}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">${esc(fmtUsd(toUsd(rn.cents)))} (${toPct(rn.cents)}%)</text>
     `;
   });
 
@@ -1326,7 +1356,7 @@ function renderVerdict(v) {
 
   $('chipRiskTier').textContent = `TIER: ${v.survival.riskTier}`;
   const sampleNote = v.survival.totalUniquePoolsSampled
-    ? ` · CoinGecko Megafilter (${v.survival.totalUniquePoolsSampled.toLocaleString('en-US')} real pools)`
+    ? ` · ${v.survival.totalUniquePoolsSampled.toLocaleString('en-US')} CoinGecko Megafilter pools`
     : '';
   $('cohortStatsFoot').textContent = `${v.survival.cohortLabel} (${v.survival.deadPools} dead pools${sampleNote})`;
   $('chipBindingBrake').textContent = `BRAKE: ${v.bindingBrake}`;
