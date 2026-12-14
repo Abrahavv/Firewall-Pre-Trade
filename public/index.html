@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css?v=13" />
+  <link rel="stylesheet" href="/style.css?v=14" />
 </head>
 <body>
   <div class="shell">
@@ -356,6 +356,34 @@
         <article class="panel">
           <div class="panel-head">
             <div>
+              <span class="eyebrow">PRE-TRADE CAPITAL &amp; FRICTION FLOW · BANKROLL SANKEY</span>
+              <p class="tiny muted panel-sub">Cent-exact conservation ($B = Protected Vault + Net Spot Delivered + AMM/LP Friction). Hover any flow ribbon.</p>
+            </div>
+            <span class="chip mono tiny pos" id="sankeyConservationChip">CONSERVATION: 100.00%</span>
+          </div>
+          <div class="sankey-kpis">
+            <div class="sankey-kpi">
+              <span class="sankey-kpi-val mono" id="sankeyKpiAllocated">$0.00</span>
+              <span class="tiny muted" id="sankeyKpiAllocatedSub">Approved S<sub>max</sub> Allocation</span>
+            </div>
+            <div class="sankey-kpi sankey-kpi-center">
+              <span class="sankey-kpi-val sankey-kpi-hero mono pos" id="sankeyKpiProtected">$0.00</span>
+              <span class="tiny muted">Protected Reinvestable Capital (Vault + Brake Trim)</span>
+            </div>
+            <div class="sankey-kpi">
+              <span class="sankey-kpi-val mono pos" id="sankeyKpiRate">100.0%</span>
+              <span class="tiny muted">Capital Preservation Rate</span>
+            </div>
+          </div>
+          <div class="svg-wrap" id="sankeyChartWrap">
+            <svg id="sankeySvg" viewBox="0 0 1160 248" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Pre-Trade Bankroll and Friction Sankey Diagram"></svg>
+            <div class="chart-tooltip mono" id="sankeyTooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
               <span class="eyebrow">ANTI-SURVIVORSHIP EQUITY CURVE · 100-TRADE RUIN SIMULATOR</span>
               <p class="tiny muted panel-sub">Calibrated to live CoinGecko Megafilter cohorts · Includes 30 bps DEX LP fee + x·y=k slippage on every trade</p>
             </div>
@@ -586,6 +614,6 @@
     </footer>
   </div>
 
-  <script type="module" src="/app.js?v=17"></script>
+  <script type="module" src="/app.js?v=18"></script>
 </body>
 </html>

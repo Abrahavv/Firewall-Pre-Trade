@@ -856,6 +856,200 @@ function renderBrakeWaterfall(verdict) {
   svg.innerHTML = `<rect width="${W}" height="${H}" fill="#07080a" rx="6"/>${body}`;
 }
 
+/* ---------- Pure SVG Chart 4: Pre-Trade Bankroll & Execution Friction Sankey ---------- */
+function renderCapitalSankey(verdict) {
+  const svg = $('sankeySvg');
+  const tooltip = $('sankeyTooltip');
+  if (!svg || !verdict) return;
+  if (tooltip) tooltip.hidden = true;
+
+  // Exact BigInt cent conservation: Left === Center (Bankroll B) === Right
+  const bCents = BigInt(verdict.bankrollCents || '2500000');
+  const sMaxCents = BigInt(verdict.sMaxCents || '0');
+  const maxTenCents = (bCents * 1000n) / 10000n;
+  const noRuinVaultCents = bCents - maxTenCents;
+  const brakeTrimCents = maxTenCents > sMaxCents ? maxTenCents - sMaxCents : 0n;
+  const protectedTotalCents = bCents - sMaxCents;
+
+  const sMaxUsd = Number(sMaxCents) / 100;
+  const liqUsd = Math.max(0, Number(verdict.token?.activePoolReserveUsd || 0));
+  const ammImpactRate = sMaxUsd > 0 && liqUsd > 0 ? sMaxUsd / (liqUsd / 2 + sMaxUsd) : 0;
+  const lpFeeRate = Number(verdict.survival?.dexLpFeeBps || 30) / 10_000;
+  const rawFrictionCents =
+    sMaxCents > 0n
+      ? BigInt(Math.min(Number(sMaxCents), Math.round(Number(sMaxCents) * (ammImpactRate + lpFeeRate))))
+      : 0n;
+  const netSpotCents = sMaxCents - rawFrictionCents;
+
+  const toUsd = (c) => Number(c) / 100;
+  const toPct = (c) => (bCents > 0n ? ((Number(c) / Number(bCents)) * 100).toFixed(1) : '0.0');
+
+  const isVeto = verdict.verdictStatus === 'VETO';
+  const conserved =
+    noRuinVaultCents + brakeTrimCents + sMaxCents === bCents &&
+    rawFrictionCents + netSpotCents + protectedTotalCents === bCents;
+
+  $('sankeyConservationChip').textContent = conserved
+    ? `CONSERVATION: ${fmtUsd(toUsd(bCents))} (100%)`
+    : 'CHECK';
+  $('sankeyKpiAllocated').textContent = fmtUsd(toUsd(sMaxCents));
+  $('sankeyKpiAllocated').className = `sankey-kpi-val mono ${isVeto ? 'neg' : ''}`;
+  $('sankeyKpiAllocatedSub').textContent = isVeto
+    ? `VETOED (${verdict.bindingBrake}) · ${fmtUsd(toUsd(rawFrictionCents))} Friction`
+    : `Approved S_max (${toPct(sMaxCents)}%) · Friction ${fmtUsd(toUsd(rawFrictionCents))}`;
+  $('sankeyKpiProtected').textContent = fmtUsd(toUsd(protectedTotalCents));
+  $('sankeyKpiRate').textContent = `${toPct(protectedTotalCents)}%`;
+
+  const W = 1160, H = 248;
+  const topY = 36, totalH = 194;
+  const xL = 236, xC = 572, xR = 908, barW = 14;
+  const gap = 8;
+
+  const leftNodes = [
+    {
+      id: 'smax_in',
+      label: 'Approved S_max Cap',
+      cents: sMaxCents,
+      color: sMaxCents > 0n ? '#ffffff' : '#2c323e',
+      ribbonOpacity: '0.18',
+      desc: 'Cleared through all 5 fail-closed pre-trade gates'
+    },
+    {
+      id: 'brake_trim',
+      label: `Brake Trim (${verdict.bindingBrake.replace(/_/g, ' ')})`,
+      cents: brakeTrimCents,
+      color: brakeTrimCents > 0n ? '#eab308' : '#2c323e',
+      ribbonOpacity: '0.18',
+      desc: 'Excess risk cut by Quarter-Kelly, AMM 1% Reserve Cap, or Veto'
+    },
+    {
+      id: 'noruin_floor',
+      label: '90% No-Ruin Shield',
+      cents: noRuinVaultCents,
+      color: '#22c55e',
+      ribbonOpacity: '0.18',
+      desc: 'Theorem 1 (no_ruin_cap): 90% of bankroll never exposed to 1 trade'
+    }
+  ];
+
+  const rightNodes = [
+    {
+      id: 'friction_out',
+      label: 'AMM Impact + 30bps Fee',
+      cents: rawFrictionCents,
+      color: rawFrictionCents > 0n ? '#ef4444' : '#2c323e',
+      ribbonOpacity: '0.26',
+      desc: `x·y=k slippage (${(ammImpactRate * 100).toFixed(2)}%) + 0.30% Solana LP fee`
+    },
+    {
+      id: 'net_spot_out',
+      label: `Net ${verdict.token?.symbol || 'Spot'} Delivered`,
+      cents: netSpotCents,
+      color: netSpotCents > 0n ? '#ffffff' : '#2c323e',
+      ribbonOpacity: '0.17',
+      desc: 'Net effective USD value delivered after AMM slippage & LP fee'
+    },
+    {
+      id: 'protected_out',
+      label: 'Protected Vault Capital',
+      cents: protectedTotalCents,
+      color: '#22c55e',
+      ribbonOpacity: '0.22',
+      desc: 'Unexposed liquid capital preserved for compounding & TWAP reserves'
+    }
+  ];
+
+  // Compute proportional pixel heights with minimum visibility for non-zero slices
+  function layoutStack(nodes, availH, withGap) {
+    const activeGaps = withGap ? gap * (nodes.length - 1) : 0;
+    const usable = availH - activeGaps;
+    const rawHeights = nodes.map((n) => {
+      if (n.cents <= 0n) return 3;
+      return Math.max(7, (Number(n.cents) / Math.max(1, Number(bCents))) * usable);
+    });
+    const sumRaw = rawHeights.reduce((a, b) => a + b, 0);
+    const scale = sumRaw > 0 ? usable / sumRaw : 1;
+    let curY = topY;
+    return nodes.map((n, idx) => {
+      const h = rawHeights[idx] * scale;
+      const y0 = curY;
+      const y1 = curY + h;
+      curY = y1 + (withGap ? gap : 0);
+      return { ...n, y0, y1, h };
+    });
+  }
+
+  const leftStack = layoutStack(leftNodes, totalH, true);
+  const centerInStack = layoutStack(leftNodes, totalH, false);
+  const centerOutStack = layoutStack(rightNodes, totalH, false);
+  const rightStack = layoutStack(rightNodes, totalH, true);
+
+  const bezierRibbon = (xA, y0a, y1a, xB, y0b, y1b) => {
+    const mx = ((xA + xB) / 2).toFixed(1);
+    return `M ${xA.toFixed(1)},${y0a.toFixed(1)} C ${mx},${y0a.toFixed(1)} ${mx},${y0b.toFixed(1)} ${xB.toFixed(1)},${y0b.toFixed(1)} L ${xB.toFixed(1)},${y1b.toFixed(1)} C ${mx},${y1b.toFixed(1)} ${mx},${y1a.toFixed(1)} ${xA.toFixed(1)},${y1a.toFixed(1)} Z`;
+  };
+
+  let ribbonsHtml = '';
+  const tipMap = [];
+
+  leftStack.forEach((ln, i) => {
+    const cn = centerInStack[i];
+    const d = bezierRibbon(xL + barW, ln.y0, ln.y1, xC, cn.y0, cn.y1);
+    const tipIdx = tipMap.length;
+    tipMap.push(ln);
+    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${ln.color}" fill-opacity="${ln.cents > 0n ? ln.ribbonOpacity : '0.05'}"/>`;
+  });
+
+  rightStack.forEach((rn, i) => {
+    const cn = centerOutStack[i];
+    const d = bezierRibbon(xC + barW, cn.y0, cn.y1, xR, rn.y0, rn.y1);
+    const tipIdx = tipMap.length;
+    tipMap.push(rn);
+    ribbonsHtml += `<path class="sankey-flow" data-tip="${tipIdx}" d="${d}" fill="${rn.color}" fill-opacity="${rn.cents > 0n ? rn.ribbonOpacity : '0.05'}"/>`;
+  });
+
+  let barsAndLabels = `
+    <text x="${(xC + barW / 2).toFixed(1)}" y="22" text-anchor="middle" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">TOTAL BANKROLL ${esc(fmtUsd(toUsd(bCents)))}</text>
+    <rect x="${xC}" y="${topY}" width="${barW}" height="${totalH}" rx="4" fill="#ffffff"/>
+  `;
+
+  leftStack.forEach((ln) => {
+    const midY = (ln.y0 + ln.y1) / 2;
+    barsAndLabels += `
+      <rect x="${xL}" y="${ln.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, ln.h).toFixed(1)}" rx="3" fill="${ln.color}"/>
+      <text x="${xL - 10}" y="${(midY - 2).toFixed(1)}" text-anchor="end" fill="${ln.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(ln.label)}</text>
+      <text x="${xL - 10}" y="${(midY + 11).toFixed(1)}" text-anchor="end" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">${esc(fmtUsd(toUsd(ln.cents)))} (${toPct(ln.cents)}%)</text>
+    `;
+  });
+
+  rightStack.forEach((rn) => {
+    const midY = (rn.y0 + rn.y1) / 2;
+    barsAndLabels += `
+      <rect x="${xR}" y="${rn.y0.toFixed(1)}" width="${barW}" height="${Math.max(3, rn.h).toFixed(1)}" rx="3" fill="${rn.color}"/>
+      <text x="${xR + barW + 10}" y="${(midY - 2).toFixed(1)}" text-anchor="start" fill="${rn.cents > 0n ? '#ffffff' : '#565d6a'}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">${esc(rn.label)}</text>
+      <text x="${xR + barW + 10}" y="${(midY + 11).toFixed(1)}" text-anchor="start" fill="${rn.id === 'protected_out' ? '#22c55e' : rn.id === 'friction_out' && rn.cents > 0n ? '#ef4444' : '#8b929e'}" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600">${esc(fmtUsd(toUsd(rn.cents)))} (${toPct(rn.cents)}%)</text>
+    `;
+  });
+
+  svg.innerHTML = `<rect width="${W}" height="${H}" fill="#07080a" rx="6"/>${ribbonsHtml}${barsAndLabels}`;
+
+  if (tooltip) {
+    svg.querySelectorAll('.sankey-flow').forEach((el) => {
+      const item = tipMap[Number(el.dataset.tip)];
+      if (!item) return;
+      const show = () => {
+        tooltip.hidden = false;
+        tooltip.innerHTML = `<strong>${esc(item.label)}</strong>: ${esc(fmtUsd(toUsd(item.cents)))} (${toPct(item.cents)}% of B)<br/><span class="muted">${esc(item.desc)}</span>`;
+      };
+      el.addEventListener('mouseenter', show);
+      el.addEventListener('click', show);
+    });
+    svg.addEventListener('mouseleave', () => {
+      tooltip.hidden = true;
+    });
+  }
+}
+
 /* ---------- Pure SVG Chart 4: Deterministic 100-Trade Anti-Survivorship Equity Curve ---------- */
 function renderEquitySimulator(verdict) {
   const svg = $('equitySvg');
@@ -887,12 +1081,16 @@ function renderEquitySimulator(verdict) {
   const mixedCohorts = empiricalCohorts.map((c) => {
     const p = Math.max(0.01, Math.min(0.99, Number(c.survivalPct || 0) / 100));
     const liq = Math.max(2500, Number(c.medianReserveUsd || 10000));
+    // Derive win/loss magnitudes directly from empirical expectedPayoffBps in data/cohorts.json
+    const payoffOdds = Math.max(1.15, Math.min(2.1, Number(c.expectedPayoffBps || 14000) / 10_000));
+    const lossR = Math.min(0.95, Math.max(0.18, Number((1.05 - p * 0.85).toFixed(3))));
+    const winR = Number(Math.min(0.48, lossR * payoffOdds * 0.52).toFixed(3));
     return {
       w: Number(c.samplePools || 1) / totalSamples,
       p,
       liq,
-      winR: p >= 0.85 ? 0.14 : p >= 0.7 ? 0.24 : 0.36,
-      lossR: p >= 0.85 ? 0.22 : p >= 0.7 ? 0.55 : 0.92
+      winR,
+      lossR
     };
   });
 
@@ -1136,6 +1334,7 @@ function renderVerdict(v) {
   renderAssetChart(tok.ohlcv, tok);
   renderSurvivalCurve(v.survival, effectiveAge);
   renderBrakeWaterfall(v);
+  renderCapitalSankey(v);
   renderEquitySimulator(v);
 
   $('slippageTableBody').innerHTML = v.slippageLadder

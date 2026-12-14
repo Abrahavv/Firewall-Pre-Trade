@@ -1,10 +1,28 @@
 import { fetchSolanaTokenSnapshot, LIVE_PRESETS } from '../lib/coingecko.mjs';
 import { evaluateFirewall } from '../lib/riskEngine.mjs';
 import { renderFirewallCardSvg } from '../lib/card.mjs';
-import { isValidSolanaMint, applySecurityHeaders, sanitizeErrorMessage } from '../lib/security.mjs';
+import {
+  isValidSolanaMint,
+  checkRateLimit,
+  applySecurityHeaders,
+  sanitizeErrorMessage
+} from '../lib/security.mjs';
 
 export default async function handler(req, res) {
-  applySecurityHeaders(res);
+  const rate = checkRateLimit(req);
+  applySecurityHeaders(res, rate);
+  if (!rate.ok) {
+    res.statusCode = 429;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(
+      JSON.stringify({
+        error: 'Rate limit exceeded. Please wait before retrying.',
+        retryAfterSec: rate.retryAfterSec
+      })
+    );
+    return;
+  }
+
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     const mint = (url.searchParams.get('mint') || LIVE_PRESETS[0].mint).trim();

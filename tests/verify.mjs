@@ -337,9 +337,10 @@ try {
 
   const svgRes = await fetch(`http://localhost:${PORT}/api/card.svg?mint=${nvdaxMint}&bankroll=25000`);
   assert.equal(svgRes.status, 200);
+  assert.ok(svgRes.headers.get('x-ratelimit-limit'), 'SVG card endpoint must enforce IP rate-limit headers');
   const svgTxt = await svgRes.text();
   assert.ok(svgTxt.includes('<svg') && svgTxt.includes('AMM 1% RESERVE CAP'), 'SVG card must include updated AMM 1% label');
-  console.log(`✓ [5/8] Matrix === Evaluate exact parity, 30 Solscan links, XAUt0 multi-pool & /api/card.svg verified`);
+  console.log(`✓ [5/8] Matrix === Evaluate exact parity, 34 Solscan links, direct CA lookup, XAUt0 & /api/card.svg verified`);
 
   // 6. Security Guards: Path Traversal, Malformed URI, Oversized Body (413)
   const malformedRes = await fetch(`http://localhost:${PORT}/%E0%A4%A`);
@@ -369,9 +370,9 @@ assert.ok(
 assert.ok(!appTxt.includes('<linearGradient'), 'Monochromatic Aevo skill forbids SVG linearGradients');
 assert.ok(!cssTxt.includes('#38bdf8') && !cssTxt.includes('#14f195'), 'Monochromatic Aevo skill forbids neon cyan/mint accents');
 assert.ok(appTxt.includes('https://solscan.io/token/'), 'Frontend must wire direct Solscan token links');
-assert.ok(htmlTxt.includes('id="btnTestBreach"') && htmlTxt.includes('id="equitySvg"') && htmlTxt.includes('class="sortable-th"'), 'UI must include Test 403 Breach, Equity Curve Simulator & Sortable Matrix headers');
+assert.ok(htmlTxt.includes('id="btnTestBreach"') && htmlTxt.includes('id="equitySvg"') && htmlTxt.includes('id="sankeySvg"') && htmlTxt.includes('class="sortable-th"'), 'UI must include Test 403 Breach, Capital Sankey, Equity Curve Simulator & Sortable Matrix headers');
 assert.ok(htmlTxt.includes('https://www.coingecko.com/en/api'), 'UI must include official clickable CoinGecko API attribution link');
-console.log('✓ [7/8] UI viewBox geometry, Solscan links, CoinGecko attribution, 403 Breach & Equity Curve verified');
+console.log('✓ [7/8] UI viewBox geometry, Solscan links, CoinGecko attribution, Capital Sankey, 403 Breach & Equity Curve verified');
 
 // 8. Strict Anti-Leak Secret Scan
 let envKey = '';

@@ -47,8 +47,8 @@ node server.mjs
 #### 1. Live Liquidity Agent Profiles, Aevo Command Selector & 34-Asset Sortable Matrix
 ![Live Liquidity Agent & 34-Asset Matrix](docs/screenshots/01-agent-matrix.png)
 
-#### 2. Mandatory S_max Audit, 5 Fail-Closed Gates, 30 bps Fee + Slippage Ladder, Price Chart & 100-Trade Equity Curve
-![Risk Audit, Quantitative Charts & Anti-Survivorship Equity Curve](docs/screenshots/02-audit-charts.png)
+#### 2. Mandatory S_max Audit, 5 Fail-Closed Gates, Capital & Friction Sankey, 30 bps Fee Ladder & 100-Trade Equity Curve
+![Risk Audit, Capital Sankey & Anti-Survivorship Equity Curve](docs/screenshots/02-audit-charts.png)
 
 #### 3. Thin Pool Fail-Closed VETO ($0.00 Cap) & Physically Capped Solana Execution (`Test 403 Breach`)
 ![Fail-Closed VETO & Server-Enforced 403 Execution](docs/screenshots/03-veto-execution.png)
@@ -83,7 +83,8 @@ node server.mjs
 3. **Pure SVG Quantitative Analytics (`0 KB` Chart Libraries):**
    - **Interactive `24H` / `72H` / `7D` Pool Price Chart (`Area` & `Candles`):** Quote-token aware (`&token=quote` for pools like `ZEC / ZCAT`) with canonical 1-hour volatility scaling so chart zoom **never mutates $S_{\max}$**.
    - **Anti-Survivorship Cohort Curve (`<24h → 180d+`)** vs. the `55.0%` veto floor ($p_{\min}$) + **$S_{\max}$ Brake Waterfall**.
-   - **100-Trade Anti-Survivorship Equity Curve Simulator:** Deterministic side-by-side replay comparing *Fixed 25% Unprotected Sizing* vs. *Firewall Pre-Trade* across both `Mixed Solana Cohorts` and `Current Asset Regime`.
+   - **Pre-Trade Capital & Friction Flow Sankey:** Cent-exact `BigInt` cubic-Bézier Sankey diagram conserving `100%` of Bankroll ($B = \text{Protected Vault} + \text{Net Spot Delivered} + \text{AMM/LP Friction}$), showing how the 90% No-Ruin shield and Kelly/AMM brakes protect reinvestable capital.
+   - **100-Trade Anti-Survivorship Equity Curve Simulator:** Deterministic side-by-side replay driven by empirical `expectedPayoffBps` and survival rates from `data/cohorts.json`, comparing *Fixed 25% Unprotected Sizing* vs. *Firewall Pre-Trade*.
    - **Clickable Constant-Product ($x \cdot y = k$) Slippage Ladder** & **Discrete Almgren-Chriss TWAP Optimizer** (35% permanent + 65% resilient temporary impact vs. exact discrete inventory Timing VaR $\sqrt{T(2K-1)/(6K)}$).
 4. **Physically Capped Execution + Live `Test 403 Breach` (`/api/swap`):**
    - Order numeric input, `25% / 50% / 75% / MAX` pills, and range slider hard-locked at `$0.01` precision to `[0, S_max]`.
