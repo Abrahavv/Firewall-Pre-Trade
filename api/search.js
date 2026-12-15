@@ -22,6 +22,12 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (req.method !== 'GET') {
+    res.statusCode = 405;
+    res.end(JSON.stringify({ error: 'Method not allowed' }));
+    return;
+  }
+
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     const q = String(url.searchParams.get('q') || '').trim().slice(0, 64);

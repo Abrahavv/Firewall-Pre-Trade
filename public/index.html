@@ -97,7 +97,7 @@
               <img src="/coingeko.svg" alt="CoinGecko API" class="logo-cg" />
             </a>
           </div>
-          <span class="lean-badge mono">✓ EXACT BIGINT · 2,000+ FUZZ INVARIANTS VERIFIED</span>
+          <span class="lean-badge mono">✓ EXACT BIGINT · SERVER 403 ENFORCED</span>
         </div>
       </div>
       <div class="masthead-actions">
@@ -147,7 +147,10 @@
       </div>
 
       <div class="control-group control-bankroll">
-        <label class="eyebrow" for="bankrollInput">BANKROLL ($B USD)</label>
+        <div class="label-row">
+          <label class="eyebrow" for="bankrollInput">BANKROLL ($B USD)</label>
+          <button id="syncWalletBankrollBtn" class="solscan-link mono btn-reset" type="button" title="Read live SOL + USDC balance from connected Solana Mainnet wallet">◎ Sync Wallet $B</button>
+        </div>
         <div class="bankroll-row">
           <div class="seg-capsule" role="group" aria-label="Quick bankroll presets">
             <button class="seg-pill" data-bankroll="1000" type="button">$1K</button>
@@ -161,6 +164,7 @@
             <input id="bankrollInput" type="number" min="10" max="10000000" step="50" value="25000" />
           </div>
         </div>
+        <div id="walletBalanceHint" class="tiny mono muted" hidden></div>
       </div>
 
       <div class="control-actions">
@@ -254,7 +258,7 @@
               <span class="tiny mono muted" id="kpiVolMeta">--</span>
             </div>
             <div class="kpi-card">
-              <span class="eyebrow">QUARTER-KELLY vs AMM 1%</span>
+              <span class="eyebrow">SURVIVAL BUDGET vs AMM 1%</span>
               <span class="kpi-val mono" id="kpiBrakes">--</span>
               <span class="tiny mono muted" id="kpiAgeMeta">--</span>
             </div>
@@ -325,8 +329,8 @@
           <article class="panel">
             <div class="panel-head">
               <div>
-                <span class="eyebrow">ANTI-SURVIVORSHIP COHORT CURVE (LIVE VS DEAD POOLS)</span>
-                <p class="tiny muted panel-sub">30d Solana pool survival curve by age vs. 55.0% Veto Floor (p<sub>min</sub>)</p>
+                <span class="eyebrow">ANTI-SURVIVORSHIP COHORT CURVE (EXECUTABLE VS THIN LONG-TAIL)</span>
+                <p class="tiny muted panel-sub">Seasoned Liquid Tiers vs. Thin &lt;$15K Long-Tail Attrition &amp; 55.0% Veto Floor (p<sub>min</sub>)</p>
               </div>
               <span class="chip mono tiny" id="chipRiskTier">TIER: --</span>
             </div>
@@ -343,7 +347,7 @@
             <div class="panel-head">
               <div>
                 <span class="eyebrow">S<sub>MAX</sub> MATHEMATICAL BRAKE WATERFALL</span>
-                <p class="tiny muted panel-sub">10% No-Ruin Cap → Quarter-Kelly (0.25 f*) → 1% AMM Reserve Cap → S<sub>max</sub></p>
+                <p class="tiny muted panel-sub">10% No-Ruin Cap → Survival Risk Budget (f<sub>surv</sub>) → 1% AMM Reserve Cap → S<sub>max</sub></p>
               </div>
               <span class="chip mono tiny" id="chipBindingBrake">BRAKE: --</span>
             </div>
@@ -384,18 +388,18 @@
         <article class="panel">
           <div class="panel-head">
             <div>
-              <span class="eyebrow">ANTI-SURVIVORSHIP EQUITY CURVE · 100-TRADE RUIN SIMULATOR</span>
-              <p class="tiny muted panel-sub">Calibrated to live CoinGecko Megafilter cohorts · Includes 30 bps DEX LP fee + x·y=k slippage on every trade</p>
+              <span class="eyebrow">ANTI-SURVIVORSHIP STRESS &amp; REAL OHLCV REPLAY</span>
+              <p class="tiny muted panel-sub">100-Pool Megafilter Attrition Stress Test or Real CoinGecko Pool OHLCV Replay · Includes 30 bps LP fee + x·y=k slippage</p>
             </div>
             <div class="chart-toolbar">
               <div class="seg-group" id="equityScenarioToggle" role="tablist" aria-label="Equity simulation regime">
-                <button class="seg-btn active" data-eq="mixed" type="button">Mixed Solana Cohorts</button>
-                <button class="seg-btn" data-eq="current" type="button">Current Asset Regime</button>
+                <button class="seg-btn active" data-eq="current" type="button">Real OHLCV Replay</button>
+                <button class="seg-btn" data-eq="mixed" type="button">100-Pool Attrition</button>
               </div>
               <span class="chip mono tiny pos" id="equityDeltaChip">SAVED: --</span>
             </div>
           </div>
-          <div class="svg-wrap">
+          <div class="svg-wrap equity-stage">
             <svg id="equitySvg" viewBox="0 0 1160 225" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Anti-Survivorship Equity Curve Comparison"></svg>
           </div>
           <div class="panel-foot tiny muted">
@@ -487,7 +491,7 @@
         <article class="panel">
           <div class="panel-head">
             <span class="eyebrow">3 DETERMINISTIC BIGINT RISK INVARIANTS (lib/riskEngine.mjs)</span>
-            <span class="chip mono tiny pos">ZERO FLOATS · 2,000+ FUZZ CI</span>
+            <span class="chip mono tiny pos">EXACT BIGINT · FAIL-CLOSED</span>
           </div>
           <div class="theorems-list">
             <div class="theorem-item">
@@ -539,7 +543,7 @@
           <div class="hiw-card">
             <span class="hiw-step mono">01 · INGEST &amp; LIVE LIQUIDITY AGENT</span>
             <h3 class="hiw-title">Real Pool Depth &amp; Anti-Survivorship Cohorts</h3>
-            <p class="tiny muted hiw-copy">Fetches live reserves, 24h volume, security flags, quote-aware OHLCV, and Backpack perp basis across 34 curated assets (or any Solana SPL / Token-2022 mint). Empirical survival rates are calibrated from 1,218 real CoinGecko Megafilter pools, while the Live Liquidity Agent auto-rotates the 4 top risk profiles as pool TVL changes.</p>
+            <p class="tiny muted hiw-copy">Fetches live reserves, 24h volume, security flags, quote-aware OHLCV, and Backpack perp basis across 34 curated assets (or any Solana SPL / Token-2022 mint). Cross-sectional liveness ratios are calibrated from 1,274 unique CoinGecko Megafilter pools (zero-volume zombies included), while the Live Liquidity Agent auto-rotates the 4 top risk profiles as pool TVL changes.</p>
           </div>
           <div class="hiw-card">
             <span class="hiw-step mono">02 · EXACT BIGINT S_MAX &amp; TWAP</span>
@@ -570,7 +574,7 @@
           </details>
           <details class="faq-item">
             <summary class="faq-q">Where do the survival rates in data/cohorts.json come from? Are any numbers synthetic?</summary>
-            <div class="faq-a tiny muted">Zero numbers are synthetic. All 6 cohorts and 7 age-curve buckets in <code>data/cohorts.json</code> are generated directly from CoinGecko Analyst Onchain Megafilter (<code>/onchain/pools/megafilter?networks=solana&amp;sort=pool_created_at_desc</code>) across 1,218 real Solana pools via <code>npm run calibrate</code>, including verifiable onchain addresses for live and dead/zombie pools in every cohort.</div>
+            <div class="faq-a tiny muted">Zero numbers are synthetic. All 6 cohorts and 7 age-curve buckets in <code>data/cohorts.json</code> are generated directly from CoinGecko Analyst Onchain Megafilter (<code>/onchain/pools/megafilter?networks=solana&amp;sort=pool_created_at_desc</code>) across 1,274 deduplicated Solana pools via <code>npm run calibrate</code> with no minimum-volume exclusion (zero-volume dead/zombie pools included), plus verifiable onchain addresses in every cohort.</div>
           </details>
           <details class="faq-item">
             <summary class="faq-q">How does the Live Liquidity Agent rotate the 4 Quick Risk Profiles automatically?</summary>

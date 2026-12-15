@@ -18,7 +18,7 @@ const state = {
   matrixQuery: '',
   matrixSortKey: null,
   matrixSortDir: 'desc',
-  equityScenario: 'mixed',
+  equityScenario: 'current',
   mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
   bankrollUsd: 25000,
   timeframe: '72h',
@@ -27,16 +27,22 @@ const state = {
   wallet: null,
   walletPubkey: null,
   walletCleanup: null,
+  pendingWalletSync: false,
+  pendingSwapTx: null,
+  pendingSwapBlockHeight: null,
   standardWallets: [],
   evalSeq: 0,
   matrixSeq: 0,
   searchSeq: 0,
+  swapSeq: 0,
+  lastRenderedMint: null,
   searchKbdIdx: -1
 };
 
 let evalAbort = null;
 let matrixAbort = null;
 let searchAbort = null;
+let swapAbort = null;
 let searchTimer = null;
 let bankrollTimer = null;
 
@@ -197,8 +203,8 @@ function renderPresets() {
           </div>
           <span class="preset-tag ${esc(p.tone)}">${esc(p.tag)}</span>
         </div>
-        <div class="tiny" style="margin-top:5px;">${esc(p.name)}</div>
-        <div class="preset-cap" style="margin-top:3px;">${esc(p.caption)}</div>
+        <div class="tiny preset-name">${esc(p.name)}</div>
+        <div class="preset-cap">${esc(p.caption)}</div>
       </div>
       <div class="preset-foot">
         <span class="tiny mono muted">${esc(tvlBadge)}</span>
@@ -230,25 +236,28 @@ function renderPresets() {
   }
 }
 
-/* ---------- Mini CoinGecko-Style Sparkline for Matrix Rows ---------- */
-function renderMiniSparkline(change24hPct, mint) {
+/* ---------- Real 24h OHLCV Sparkline for Matrix Rows (Zero Synthetic Points) ---------- */
+function renderMiniSparkline(sparkline, change24hPct) {
+  const series = Array.isArray(sparkline)
+    ? sparkline.map(Number).filter((v) => Number.isFinite(v) && v > 0)
+    : [];
+  if (series.length < 2) {
+    return `<span class="tiny muted mono" title="24h hourly candles pending">—</span>`;
+  }
   const chg = Number(change24hPct || 0);
   const color = chg >= 0 ? '#22c55e' : '#ef4444';
-  let hash = 0;
-  for (let i = 0; i < mint.length; i++) hash = (hash * 31 + mint.charCodeAt(i)) >>> 0;
-  const pts = [];
-  const steps = 8;
-  const amp = Math.min(8, Math.max(1.5, Math.abs(chg) * 0.9));
-  const startY = chg >= 0 ? 18 : 6;
-  const endY = chg >= 0 ? 6 : 18;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const x = 2 + t * 72;
-    const base = startY + (endY - startY) * t;
-    const jitter = i === 0 || i === steps ? 0 : (((hash >> (i * 2)) & 7) - 3.5) * (amp / 4.5);
-    const y = Math.max(2, Math.min(22, base + jitter));
-    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const v of series) {
+    if (v < minV) minV = v;
+    if (v > maxV) maxV = v;
   }
+  const span = Math.max(maxV - minV, minV * 0.001, 1e-12);
+  const pts = series.map((v, i) => {
+    const x = 2 + (i / (series.length - 1)) * 72;
+    const y = 21 - ((v - minV) / span) * 18;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
   return `<svg class="spark-svg" viewBox="0 0 76 24" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${pts.join(' ')}"/></svg>`;
 }
 
@@ -382,7 +391,7 @@ function renderMatrix() {
           <div>${fmtPrice(r.priceUsd)}</div>
           <div class="tiny"><span class="${chg >= 0 ? 'pos' : 'neg'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>${fmtMcapLabel(r.marketCapUsd, r.fdvUsd) ? ` <span class="muted">· ${esc(fmtMcapLabel(r.marketCapUsd, r.fdvUsd))}</span>` : ''}</div>
         </td>
-        <td>${renderMiniSparkline(chg, r.mint)}</td>
+        <td>${renderMiniSparkline(r.sparkline, chg)}</td>
         <td>
           <div>${fmtCompactUsd(r.activePoolReserveUsd)}</div>
           <div class="tiny muted">Vol ${fmtCompactUsd(r.volume24hUsd)} · ${r.poolAgeDays > 0 ? `${Math.floor(r.poolAgeDays)}d` : '<1d'}</div>
@@ -484,7 +493,7 @@ function renderDropdownItems(list, emptyLabel) {
   const dd = $('searchDropdown');
   state.searchKbdIdx = -1;
   if (!list || list.length === 0) {
-    dd.innerHTML = `<div class="tiny muted" style="padding:10px 12px;">${esc(emptyLabel)}</div>`;
+    dd.innerHTML = `<div class="tiny muted dd-notice">${esc(emptyLabel)}</div>`;
     dd.hidden = false;
     return;
   }
@@ -514,7 +523,7 @@ function renderDropdownItems(list, emptyLabel) {
           </div>
         </div>
         <div class="search-item-right">
-          <div class="mono tiny" style="text-align:right;">
+          <div class="mono tiny text-right">
             ${px ? `<div>${esc(fmtPrice(px))}</div>` : ''}
             ${tvl ? `<div class="muted">TVL ${esc(fmtCompactUsd(tvl))}${mcapStr ? ` · ${esc(mcapStr)}` : ''}</div>` : '<div class="pos">Catalog</div>'}
           </div>
@@ -597,7 +606,7 @@ async function runTokenSearch(query) {
     renderDropdownItems(localHits, '');
     if (directCa) return;
   } else if (directCa) {
-    dd.innerHTML = `<div class="tiny muted" style="padding:10px 12px;">Resolving Solana CA <span class="mono">${esc(shortMint(directCa))}</span> live on CoinGecko...</div>`;
+    dd.innerHTML = `<div class="tiny muted dd-notice">Resolving Solana CA <span class="mono">${esc(shortMint(directCa))}</span> live on CoinGecko...</div>`;
     dd.hidden = false;
   }
   if (effectiveQuery.length < 2) return;
@@ -770,6 +779,10 @@ function renderSurvivalCurve(survival, poolAgeDays) {
   const svg = $('survivalSvg');
   const pts = survival.curvePoints || [];
   const W = 640, H = 230;
+  if (pts.length < 2) {
+    svg.innerHTML = `<rect width="${W}" height="${H}" fill="#07080a" rx="6"/><text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="11">Cohort curve unavailable</text>`;
+    return;
+  }
   const padL = 46, padR = 20, padT = 18, padB = 30;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
@@ -788,11 +801,15 @@ function renderSurvivalCurve(survival, poolAgeDays) {
   const vetoLine = `
     <rect x="${padL}" y="${yVeto}" width="${plotW}" height="${yPct(0) - yVeto}" fill="#ef4444" fill-opacity="0.06"/>
     <line x1="${padL}" y1="${yVeto}" x2="${W - padR}" y2="${yVeto}" stroke="#ef4444" stroke-dasharray="5,4" stroke-width="1.2"/>
-    <text x="${W - padR - 4}" y="${yVeto - 5}" text-anchor="end" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="9.5">VETO FLOOR p_min = ${survival.pMinPct}%</text>
+    <text x="${W - padR - 4}" y="${(yVeto + 13).toFixed(1)}" text-anchor="end" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="9.5">VETO FLOOR p_min = ${survival.pMinPct}%</text>
   `;
 
   const lineCoords = pts.map((p, i) => `${xIdx(i).toFixed(1)},${yPct(p.alivePct).toFixed(1)}`);
   const areaPath = `M ${padL},${yPct(0)} L ${lineCoords.join(' L ')} L ${xIdx(pts.length - 1).toFixed(1)},${yPct(0)} Z`;
+  const hasThinCurve = pts.some((p) => Number.isFinite(p.thinTailAlivePct));
+  const thinCoords = hasThinCurve
+    ? pts.map((p, i) => `${xIdx(i).toFixed(1)},${yPct(Number(p.thinTailAlivePct || 0)).toFixed(1)}`)
+    : [];
 
   let xLabels = '';
   pts.forEach((p, i) => {
@@ -811,17 +828,24 @@ function renderSurvivalCurve(survival, poolAgeDays) {
     Math.abs(my - curveBaseY) > 6
       ? `<line x1="${mx.toFixed(1)}" y1="${curveBaseY.toFixed(1)}" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}" stroke="${mColor}" stroke-dasharray="3,3" stroke-width="1.2"/>`
       : '';
+  const thinCurveSvg = hasThinCurve
+    ? `<polyline fill="none" stroke="#ef4444" stroke-opacity="0.72" stroke-width="1.5" stroke-dasharray="4,3" points="${thinCoords.join(' ')}"/>
+       ${pts.map((p, i) => `<circle cx="${xIdx(i).toFixed(1)}" cy="${yPct(Number(p.thinTailAlivePct || 0)).toFixed(1)}" r="2.3" fill="#ef4444" fill-opacity="0.8"/>`).join('')}`
+    : '';
 
   svg.innerHTML = `
     <rect width="${W}" height="${H}" fill="#07080a" rx="6"/>
     ${grid}
     ${vetoLine}
     <path d="${areaPath}" fill="#ffffff" fill-opacity="0.05"/>
+    ${thinCurveSvg}
     <polyline fill="none" stroke="#ffffff" stroke-width="2" points="${lineCoords.join(' ')}"/>
     ${pts.map((p, i) => `<circle cx="${xIdx(i).toFixed(1)}" cy="${yPct(p.alivePct).toFixed(1)}" r="3" fill="#0d0f13" stroke="#ffffff" stroke-width="1.5"/>`).join('')}
     ${deltaConnector}
     <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="6" fill="${mColor}" stroke="#07080a" stroke-width="2"/>
-    <text x="${Math.min(W - 148, Math.max(padL + 8, mx - 55)).toFixed(1)}" y="${Math.max(24, my - 10).toFixed(1)}" fill="${mColor}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">THIS POOL: ${survival.survivalPct.toFixed(1)}%</text>
+    <text x="${padL + 6}" y="${padT + 10}" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600">— EXECUTABLE TIERS (≥$15K)</text>
+    ${hasThinCurve ? `<text x="${padL + 178}" y="${padT + 10}" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="9.5">--- THIN LONG-TAIL (&lt;$15K)</text>` : ''}
+    <text x="${Math.min(W - 148, Math.max(padL + 8, mx - 55)).toFixed(1)}" y="${Math.max(30, my - 10).toFixed(1)}" fill="${mColor}" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">THIS POOL: ${survival.survivalPct.toFixed(1)}%</text>
     ${xLabels}
   `;
 }
@@ -832,7 +856,7 @@ function renderBrakeWaterfall(verdict) {
   const W = 640, H = 230;
   const rows = [
     { label: '10% No-Ruin Cap (f_max·B)', val: verdict.brakes.maxBankrollCapUsd, color: '#565d6a' },
-    { label: `Quarter-Kelly (${(verdict.brakes.kellyBps / 100).toFixed(2)}% B)`, val: verdict.brakes.kellyCapUsd, color: '#ffffff' },
+    { label: `Survival Budget (${(verdict.brakes.kellyBps / 100).toFixed(2)}% B)`, val: verdict.brakes.kellyCapUsd, color: '#ffffff' },
     { label: 'AMM 1% Reserve Cap (α·L)', val: verdict.brakes.ammCapUsd, color: '#8b929e' },
     { label: 'MANDATORY S_MAX CAP', val: verdict.sMaxUsd, color: verdict.sMaxUsd > 0 ? '#22c55e' : '#ef4444' }
   ];
@@ -873,16 +897,32 @@ function renderCapitalSankey(verdict) {
 
   const sMaxUsd = Number(sMaxCents) / 100;
   const liqUsd = Math.max(0, Number(verdict.token?.activePoolReserveUsd || 0));
-  const ammImpactRate = sMaxUsd > 0 && liqUsd > 0 ? sMaxUsd / (liqUsd / 2 + sMaxUsd) : 0;
-  const lpFeeRate = Number(verdict.survival?.dexLpFeeBps || 30) / 10_000;
+  const ammImpactRate =
+    verdict.friction?.ammImpactPct !== undefined
+      ? Number(verdict.friction.ammImpactPct) / 100
+      : sMaxUsd > 0 && liqUsd > 0
+      ? sMaxUsd / (liqUsd / 2 + sMaxUsd)
+      : 0;
+  const lpFeeRate = Number(verdict.friction?.lpFeeBps ?? verdict.survival?.dexLpFeeBps ?? 30) / 10_000;
   const rawFrictionCents =
-    sMaxCents > 0n
+    verdict.friction?.frictionCents !== undefined
+      ? BigInt(verdict.friction.frictionCents)
+      : sMaxCents > 0n
       ? BigInt(Math.min(Number(sMaxCents), Math.round(Number(sMaxCents) * (ammImpactRate + lpFeeRate))))
       : 0n;
-  const netSpotCents = sMaxCents - rawFrictionCents;
+  const netSpotCents =
+    verdict.friction?.netSpotCents !== undefined
+      ? BigInt(verdict.friction.netSpotCents)
+      : sMaxCents - rawFrictionCents;
 
   const toUsd = (c) => Number(c) / 100;
-  const toPct = (c) => (bCents > 0n ? ((Number(c) / Number(bCents)) * 100).toFixed(1) : '0.0');
+  const toPct = (c) => {
+    if (bCents <= 0n || c <= 0n) return '0.0';
+    const pct = (Number(c) / Number(bCents)) * 100;
+    if (pct < 0.01) return '<0.01';
+    if (pct < 0.1) return pct.toFixed(2);
+    return pct.toFixed(1);
+  };
 
   const isVeto = verdict.verdictStatus === 'VETO';
   const conserved =
@@ -903,8 +943,17 @@ function renderCapitalSankey(verdict) {
   const W = 980, H = 380;
   const topY = 48, totalH = 308;
   const centerTopY = 62, centerH = 280;
-  const xL = 228, xC = 481, xR = 734, barW = 16;
+  const xL = 252, xC = 482, xR = 712, barW = 16;
   const gap = 22;
+  const shortBrake = verdict.bindingBrake
+    .replace('AMM_SLIPPAGE_CAP', 'AMM 1% Cap')
+    .replace('MAX_BANKROLL_CAP', '10% Cap')
+    .replace('SURVIVAL_CAP', 'Survival Cap')
+    .replace('KELLY_CAP', 'Survival Cap')
+    .replace('SECURITY_VETO', 'Security Veto')
+    .replace('SURVIVAL_VETO', 'Survival Veto')
+    .replace('EDGE_VETO', 'Edge Veto')
+    .replace(/_/g, ' ');
 
   const rawLeft = [
     ...(sMaxCents > 0n
@@ -923,7 +972,7 @@ function renderCapitalSankey(verdict) {
       ? [
           {
             id: 'brake_trim',
-            label: isVeto ? `Veto Shield (${verdict.bindingBrake.replace(/_/g, ' ')})` : `Brake Saved (${verdict.bindingBrake.replace(/_/g, ' ')})`,
+            label: isVeto ? `Veto Shield (${shortBrake})` : `Brake Saved (${shortBrake})`,
             cents: brakeTrimCents,
             color: isVeto ? '#ef4444' : '#eab308',
             ribbonOpacity: '0.22',
@@ -1067,117 +1116,140 @@ function renderCapitalSankey(verdict) {
   }
 }
 
-/* ---------- Pure SVG Chart 4: Deterministic 100-Trade Anti-Survivorship Equity Curve ---------- */
+/* ---------- Pure SVG Chart 5: 100-Pool Attrition Stress Test & Real CoinGecko OHLCV Replay ---------- */
 function renderEquitySimulator(verdict) {
   const svg = $('equitySvg');
   if (!svg || !verdict) return;
 
   const startB = Number(verdict.bankrollUsd || 25000);
   const tok = verdict.token;
-  const N = 100;
   const mode = state.equityScenario || 'mixed';
-
-  // Deterministic LCG PRNG (zero flicker, reproducible per regime + mint)
-  let seed = mode === 'mixed' ? 0x5eed2026 : 0x1337c0de;
-  if (mode === 'current') {
-    for (let i = 0; i < tok.mint.length; i++) {
-      seed = (seed * 31 + tok.mint.charCodeAt(i)) >>> 0;
-    }
-  }
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-
-  // Empirical Solana cohorts calibrated directly from CoinGecko Analyst Megafilter (data/cohorts.json)
   const lpFeeRate = Number(verdict.survival.dexLpFeeBps || 30) / 10_000;
-  const empiricalCohorts = Array.isArray(verdict.survival.cohorts) && verdict.survival.cohorts.length > 0
-    ? verdict.survival.cohorts
-    : [];
-  const totalSamples = Math.max(1, empiricalCohorts.reduce((s, c) => s + Number(c.samplePools || 0), 0));
-  const mixedCohorts = empiricalCohorts.map((c) => {
-    const p = Math.max(0.01, Math.min(0.99, Number(c.survivalPct || 0) / 100));
-    const liq = Math.max(2500, Number(c.medianReserveUsd || 10000));
-    // Derive win/loss magnitudes directly from empirical expectedPayoffBps in data/cohorts.json
-    const payoffOdds = Math.max(1.15, Math.min(2.1, Number(c.expectedPayoffBps || 14000) / 10_000));
-    const lossR = Math.min(0.95, Math.max(0.18, Number((1.05 - p * 0.85).toFixed(3))));
-    const winR = Number(Math.min(0.48, lossR * payoffOdds * 0.52).toFixed(3));
-    return {
-      w: Number(c.samplePools || 1) / totalSamples,
-      p,
-      liq,
-      winR,
-      lossR
-    };
-  });
-
-  const pickCohort = () => {
-    if (mode === 'current') {
-      const p = Math.max(0.05, Math.min(0.95, Number(verdict.survival.survivalPct || 0) / 100));
-      const liq = Math.max(1000, Number(tok.activePoolReserveUsd || 0));
-      const isVeto = verdict.verdictStatus === 'VETO';
-      return {
-        p,
-        liq,
-        winR: isVeto ? 0.35 : 0.16,
-        lossR: isVeto ? 0.88 : 0.28,
-        vetoed: isVeto
-      };
-    }
-    const r = rand();
-    let acc = 0;
-    for (const c of mixedCohorts) {
-      acc += c.w;
-      if (r <= acc) return { ...c, vetoed: c.p < 0.55 || c.liq < 15_000 };
-    }
-    const last = mixedCohorts[mixedCohorts.length - 1];
-    return { ...last, vetoed: true };
-  };
 
   let eqFw = startB;
   let eqRaw = startB;
   let vetoedCount = 0;
   const fwCurve = [eqFw];
   const rawCurve = [eqRaw];
+  let stepsCount = 100;
+  let stepUnitLabel = 'Pool';
 
-  for (let i = 0; i < N; i++) {
-    const c = pickCohort();
-    const outcome = rand() < c.p;
+  if (mode === 'current' && Array.isArray(tok.ohlcv) && tok.ohlcv.length >= 6) {
+    // Mode B: 100% Real CoinGecko OHLCV Candle Replay (zero synthetic PRNG)
+    const candles = tok.ohlcv;
+    stepsCount = candles.length - 1;
+    stepUnitLabel = 'Candle';
+    const isVeto = verdict.verdictStatus === 'VETO';
+    const liq = Math.max(500, Number(tok.activePoolReserveUsd || 0));
+    const fwAllocFrac = startB > 0 ? Math.min(0.1, Number(verdict.sMaxUsd || 0) / startB) : 0;
 
-    // 1. Unprotected Trader: Fixed 25% bankroll sizing, ignores survival floor & 1% AMM cap (+30bps LP fee)
-    if (eqRaw > 1) {
-      const rawSize = eqRaw * 0.25;
-      const rawImpact = rawSize / (c.liq / 2 + rawSize) + lpFeeRate;
-      const rawPnl = outcome
-        ? rawSize * (c.winR - rawImpact)
-        : -rawSize * Math.min(1, c.lossR + rawImpact);
-      eqRaw = Math.max(0, eqRaw + rawPnl);
+    for (let i = 1; i < candles.length; i++) {
+      const prevC = candles[i - 1].c;
+      const curC = candles[i].c;
+      const candleRet = prevC > 0 ? Math.max(-0.95, Math.min(1.5, (curC - prevC) / prevC)) : 0;
+      // Model realistic round-trip rebalance friction amortized across active candle turns
+      const turnFrictionScale = 0.25;
+
+      if (eqRaw > 1) {
+        const rawSize = eqRaw * 0.25;
+        const rawFriction = (rawSize / (liq / 2 + rawSize) + lpFeeRate) * turnFrictionScale;
+        eqRaw = Math.max(0, eqRaw + rawSize * (candleRet - rawFriction));
+      }
+
+      if (isVeto || fwAllocFrac <= 0) {
+        vetoedCount++;
+      } else if (eqFw > 1) {
+        const fwSize = Math.min(eqFw * fwAllocFrac, liq * 0.01);
+        const fwFriction = (fwSize / (liq / 2 + fwSize) + lpFeeRate) * turnFrictionScale;
+        eqFw = Math.max(0, eqFw + fwSize * (candleRet - fwFriction));
+      }
+
+      fwCurve.push(eqFw);
+      rawCurve.push(eqRaw);
     }
+  } else {
+    // Mode A: Deterministic 100-Pool Long-Tail Attrition Stress Test across empirical Megafilter cohorts
+    let seed = 0x5eed2026;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
 
-    // 2. Firewall Pre-Trade Trader: Veto if p < 55% or L < $15K; else min(10% B, Quarter-Kelly, 1% L) (+30bps LP fee)
-    if (c.vetoed) {
-      vetoedCount++;
-    } else if (eqFw > 1) {
-      const kCap = eqFw * Math.min(0.1, Math.max(0.02, (c.p - 0.5) * 0.28));
-      const aCap = c.liq * 0.01;
-      const fwSize = Math.min(kCap, aCap);
-      const fwImpact = fwSize / (c.liq / 2 + fwSize) + lpFeeRate;
-      const fwPnl = outcome
-        ? fwSize * (c.winR - fwImpact)
-        : -fwSize * Math.min(1, c.lossR + fwImpact);
-      eqFw = Math.max(0, eqFw + fwPnl);
+    const empiricalCohorts =
+      Array.isArray(verdict.survival.cohorts) && verdict.survival.cohorts.length > 0
+        ? verdict.survival.cohorts
+        : [];
+    const totalSamples = Math.max(
+      1,
+      empiricalCohorts.reduce((s, c) => s + Number(c.samplePools || 0), 0)
+    );
+    const mixedCohorts = empiricalCohorts.map((c) => {
+      const p = Math.max(0.01, Math.min(0.99, Number(c.survivalPct || 0) / 100));
+      const liq = Math.max(1000, Number(c.medianReserveUsd || 10000));
+      const empGain = Math.max(0.015, Math.min(0.65, Number(c.medianGainPct || 3.5) / 100));
+      const empLoss = Math.max(0.05, Math.min(0.95, Number(c.medianLossPct || 15) / 100));
+      // Dead/zombie pools violate the -65% or zero-liquidity threshold from calibrate-cohorts.mjs
+      const zombieHaircut = Math.max(empLoss, 0.65 * (1 - p));
+      return {
+        w: Number(c.samplePools || 1) / totalSamples,
+        p,
+        liq,
+        surviveDrift: empGain,
+        deadHaircut: zombieHaircut
+      };
+    });
+
+    const pickCohort = () => {
+      const r = rand();
+      let acc = 0;
+      for (const c of mixedCohorts) {
+        acc += c.w;
+        if (r <= acc) return { ...c, vetoed: c.p < 0.55 || c.liq < 15_000 };
+      }
+      const last = mixedCohorts[mixedCohorts.length - 1];
+      return { ...last, vetoed: true };
+    };
+
+    stepsCount = 100;
+    for (let i = 0; i < stepsCount; i++) {
+      const c = pickCohort();
+      const survived = rand() < c.p;
+
+      // 1. Uncapped Trader: Fixed 25% bankroll sizing into all long-tail pools (ignores $15K & 55% gates)
+      if (eqRaw > 1) {
+        const rawSize = eqRaw * 0.25;
+        const rawImpact = rawSize / (c.liq / 2 + rawSize) + lpFeeRate;
+        const rawPnl = survived
+          ? rawSize * (c.surviveDrift - rawImpact)
+          : -rawSize * Math.min(1, c.deadHaircut + rawImpact);
+        eqRaw = Math.max(0, eqRaw + rawPnl);
+      }
+
+      // 2. Firewall Pre-Trade: Hard VETO if p < 55% or L < $15K; else min(f_surv * B, 1% * L)
+      if (c.vetoed) {
+        vetoedCount++;
+      } else if (eqFw > 1) {
+        const survFrac = Math.min(0.1, 0.02 + Math.max(0, (c.p - 0.55) / 0.3) * 0.08);
+        const fwSize = Math.min(eqFw * survFrac, c.liq * 0.01);
+        const fwImpact = fwSize / (c.liq / 2 + fwSize) + lpFeeRate;
+        const fwPnl = survived
+          ? fwSize * (c.surviveDrift - fwImpact)
+          : -fwSize * Math.min(1, c.deadHaircut + fwImpact);
+        eqFw = Math.max(0, eqFw + fwPnl);
+      }
+
+      fwCurve.push(eqFw);
+      rawCurve.push(eqRaw);
     }
-
-    fwCurve.push(eqFw);
-    rawCurve.push(eqRaw);
   }
 
+  const N = Math.max(1, stepsCount);
   const W = 1160, H = 225;
   const padL = 68, padR = 24, padT = 18, padB = 30;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const maxEq = Math.max(startB * 1.2, ...fwCurve, ...rawCurve);
+  const maxEq = Math.max(startB * 1.15, ...fwCurve, ...rawCurve);
   const xPos = (i) => padL + (i / N) * plotW;
   const yPos = (val) => padT + plotH - (Math.max(0, val) / maxEq) * plotH;
 
@@ -1196,8 +1268,10 @@ function renderEquitySimulator(verdict) {
   const rawPts = rawCurve.map((v, i) => `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}`).join(' ');
 
   let xTicks = '';
-  for (const t of [0, 25, 50, 75, 100]) {
-    xTicks += `<text x="${xPos(t).toFixed(1)}" y="${H - 9}" text-anchor="middle" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">Trade ${t}</text>`;
+  for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+    const t = Math.round(N * frac);
+    const anchor = frac === 0 ? 'start' : frac === 1 ? 'end' : 'middle';
+    xTicks += `<text x="${xPos(t).toFixed(1)}" y="${H - 9}" text-anchor="${anchor}" fill="#8b929e" font-family="JetBrains Mono, monospace" font-size="10">${stepUnitLabel} ${t}</text>`;
   }
 
   svg.innerHTML = `
@@ -1209,7 +1283,7 @@ function renderEquitySimulator(verdict) {
     <circle cx="${xPos(N).toFixed(1)}" cy="${yPos(eqRaw).toFixed(1)}" r="4" fill="#ef4444"/>
     <circle cx="${xPos(N).toFixed(1)}" cy="${yPos(eqFw).toFixed(1)}" r="4.5" fill="#22c55e"/>
     <text x="${padL + 10}" y="${padT + 12}" fill="#22c55e" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">● WITH FIREWALL PRE-TRADE</text>
-    <text x="${padL + 215}" y="${padT + 12}" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">● WITHOUT FIREWALL (25% FIXED)</text>
+    <text x="${padL + 215}" y="${padT + 12}" fill="#ef4444" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">● WITHOUT FIREWALL (25% UNCAPPED)</text>
     ${xTicks}
   `;
 
@@ -1217,10 +1291,13 @@ function renderEquitySimulator(verdict) {
   const rawRet = ((eqRaw - startB) / startB) * 100;
   const savedUsd = eqFw - eqRaw;
 
-  $('equityDeltaChip').textContent = `EDGE: ${savedUsd >= 0 ? '+' : ''}${fmtUsd(savedUsd)}`;
+  $('equityDeltaChip').textContent = `CAPITAL SAVED: ${savedUsd >= 0 ? '+' : ''}${fmtUsd(savedUsd)}`;
   $('eqFwFoot').textContent = `With Firewall: ${fmtUsd(eqFw)} (${fwRet >= 0 ? '+' : ''}${fwRet.toFixed(1)}%)`;
   $('eqRawFoot').textContent = `Without Firewall: ${fmtUsd(eqRaw)} (${rawRet >= 0 ? '+' : ''}${rawRet.toFixed(1)}%)`;
-  $('eqBlockedFoot').textContent = `Vetoed Traps Blocked: ${vetoedCount}/${N} trades`;
+  $('eqBlockedFoot').textContent =
+    stepUnitLabel === 'Candle'
+      ? `Real OHLCV Candles Replayed: ${N} (${vetoedCount > 0 ? 'VETO SHIELDED' : 'S_MAX CAPPED'})`
+      : `Vetoed Dead/Thin Pools Blocked: ${vetoedCount}/${N}`;
 }
 
 /* ---------- Exact $0.01-Synced Slider & Order Input ---------- */
@@ -1242,6 +1319,14 @@ function renderVerdict(v) {
   const tok = v.token;
   const solUrl = tok.solscanUrl || solscanTokenHref(tok.mint);
 
+  // Clear stale execution receipt whenever the audited token changes
+  if (state.lastRenderedMint && state.lastRenderedMint !== tok.mint) {
+    if (swapAbort) swapAbort.abort();
+    $('execOutputContent').innerHTML =
+      'Select an approved amount within S<sub>max</sub> and click <strong>Get Capped Jupiter Quote</strong> (Mainnet route) or <strong>Seal Devnet Memo Proof</strong> (onchain SHA-256 audit receipt).';
+  }
+  state.lastRenderedMint = tok.mint;
+
   // Keep Stage 1 Matrix row synchronized in-memory if present
   if (state.matrixRows.length > 0 && Number(v.bankrollUsd) === Number(state.bankrollUsd)) {
     const idx = state.matrixRows.findIndex((r) => r.mint === tok.mint);
@@ -1250,6 +1335,7 @@ function renderVerdict(v) {
         ...state.matrixRows[idx],
         priceUsd: tok.priceUsd,
         priceChange24hPct: tok.priceChange24hPct,
+        sparkline: Array.isArray(tok.sparkline) && tok.sparkline.length >= 2 ? tok.sparkline : state.matrixRows[idx].sparkline,
         activePoolReserveUsd: tok.activePoolReserveUsd,
         volume24hUsd: tok.volume24hUsd,
         poolAgeDays: tok.seasonedAgeDays ?? tok.poolAgeDays,
@@ -1269,7 +1355,7 @@ function renderVerdict(v) {
 
   const badge = $('verdictBadge');
   badge.textContent = isVeto ? 'VETOED · $0.00' : v.verdictStatus;
-  badge.className = `verdict-badge mono ${isVeto ? 'neg' : v.verdictStatus === 'CAPPED_AMM' || v.verdictStatus === 'CAPPED_KELLY' ? 'warn' : 'pos'}`;
+  badge.className = `verdict-badge mono ${isVeto ? 'neg' : v.verdictStatus === 'CAPPED_AMM' || v.verdictStatus === 'CAPPED_SURVIVAL' ? 'warn' : 'pos'}`;
 
   if (tok.imageUrl) {
     $('tokenIcon').src = tok.imageUrl;
@@ -1479,25 +1565,35 @@ async function evaluate() {
 
 async function requestCappedJupiterQuote() {
   if (!state.verdict) return;
+  readAndSyncBankrollInput();
   const amountUsd = Number($('orderAmountInput').value || $('tradeSlider').value || 0);
   if (amountUsd <= 0) {
     $('execOutputContent').innerHTML = `<span class="warn">Enter an order size greater than $0.00 within S_max.</span>`;
     return;
   }
+  const seq = ++state.swapSeq;
+  if (swapAbort) swapAbort.abort();
+  swapAbort = new AbortController();
+
+  const btnQuote = $('btnJupiterQuote');
   const out = $('execOutputContent');
+  btnQuote.disabled = true;
   out.textContent = `Re-verifying exact BigInt S_max on server and fetching live Jupiter Mainnet quote for ${fmtUsd(amountUsd)}...`;
   try {
     const res = await fetch('/api/swap', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      signal: swapAbort.signal,
       body: JSON.stringify({
         mint: state.mint,
         bankrollUsd: state.bankrollUsd,
         amountUsd,
-        slippageBps: 50
+        slippageBps: 50,
+        userPublicKey: state.walletPubkey || ''
       })
     });
     const data = await res.json();
+    if (seq !== state.swapSeq) return;
     if (!res.ok) throw new Error(data.error || `Blocked HTTP ${res.status}`);
     const routeNames =
       (data.quote.routePlan || []).map((r) => `${r.dex} (${r.percent}%)`).join(' → ') ||
@@ -1506,29 +1602,54 @@ async function requestCappedJupiterQuote() {
     const dec = data.tokenDecimals ?? state.verdict.token?.decimals ?? 6;
     const humanOut = formatAtomicTokenAmount(data.quote.outAmount, dec);
     const solUrl = data.solscanUrl || solscanTokenHref(state.mint);
+    const txMeta = data.solanaTx || null;
+    state.pendingSwapTx = txMeta?.swapTransaction || null;
+    state.pendingSwapBlockHeight = txMeta?.lastValidBlockHeight || null;
+
+    const simLine = txMeta?.simulationSlot
+      ? `<div>Mainnet Pre-Flight: <span class="pos">Slot #${Number(txMeta.simulationSlot).toLocaleString('en-US')}</span> · Compute Limit ${Number(txMeta.computeUnitLimit || 0).toLocaleString('en-US')} CU</div>`
+      : '';
+    const signBtnHtml = state.pendingSwapTx
+      ? `<button type="button" class="btn btn-xs btn-primary" id="btnSignCappedSwap">Sign &amp; Broadcast Capped Swap (Wallet)</button>`
+      : `<button type="button" class="btn btn-xs" id="btnConnectForSwap">Connect Wallet for In-App Signing</button>`;
 
     out.innerHTML = `
       <div class="pos">✓ SERVER S_MAX GATE PASSED (${esc(fmtUsd(data.requestedUsd))} ≤ ${esc(fmtUsd(data.sMaxUsd))})</div>
       <div>Est. Receive: <strong>${esc(humanOut)} ${esc(sym)}</strong> <span class="muted">(${esc(data.quote.outAmount)} atomic)</span></div>
-      <div>Route: ${esc(routeNames)}</div>
-      <div>Jupiter Price Impact: ${(Number(data.quote.priceImpactPct || 0) * 100).toFixed(3)}%</div>
+      <div>Route: ${esc(routeNames)} · Impact ${(Number(data.quote.priceImpactPct || 0) * 100).toFixed(3)}%</div>
+      ${simLine}
       <div>Proof Hash: ${esc(data.proofHash.slice(0, 20))}...</div>
       <div class="exec-links-row">
-        <a class="exec-link" href="${esc(data.quote.jupiterSwapUrl)}" target="_blank" rel="noopener noreferrer">Execute Capped Swap on Jupiter ↗</a>
+        ${signBtnHtml}
+        <a class="exec-link" href="${esc(data.quote.jupiterSwapUrl)}" target="_blank" rel="noopener noreferrer">Open on Jupiter ↗</a>
         <a class="exec-link" href="${esc(solUrl)}" target="_blank" rel="noopener noreferrer">Verify ${esc(sym)} on Solscan ↗</a>
       </div>
     `;
+    $('btnSignCappedSwap')?.addEventListener('click', signAndBroadcastCappedSwap);
+    $('btnConnectForSwap')?.addEventListener('click', openWalletModal);
   } catch (err) {
+    if (err.name === 'AbortError' || seq !== state.swapSeq) return;
     out.innerHTML = `<span class="neg">✕ ${esc(err.message)}</span>`;
+  } finally {
+    if (seq === state.swapSeq) {
+      btnQuote.disabled = Number(state.verdict?.sMaxUsd || 0) <= 0;
+    }
   }
 }
 
 /* ---------- Live Server HTTP 403 Breach Simulation & Capital Saved Proof ---------- */
 async function simulateFirewallBreach() {
   if (!state.verdict) return;
+  readAndSyncBankrollInput();
   const v = state.verdict;
   const tok = v.token;
+  const seq = ++state.swapSeq;
+  if (swapAbort) swapAbort.abort();
+  swapAbort = new AbortController();
+
+  const btnBreach = $('btnTestBreach');
   const out = $('execOutputContent');
+  btnBreach.disabled = true;
   // Intentionally request an unsafe order (50% bankroll or 4x S_max) to prove server-side 403 enforcement
   const unsafeUsd = Math.min(
     10_000_000,
@@ -1544,6 +1665,7 @@ async function simulateFirewallBreach() {
     const res = await fetch('/api/swap', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
+      signal: swapAbort.signal,
       body: JSON.stringify({
         mint: state.mint,
         bankrollUsd: state.bankrollUsd,
@@ -1552,6 +1674,7 @@ async function simulateFirewallBreach() {
       })
     });
     const data = await res.json();
+    if (seq !== state.swapSeq) return;
     const blocked = res.status === 403;
     const savedHeadline = isVeto
       ? `${fmtUsd(unsafeUsd)} principal protected (${fmtUsd(estSlippageLossUsd)} instant impact)`
@@ -1574,7 +1697,10 @@ async function simulateFirewallBreach() {
       <div class="breach-code">${esc(data.error || JSON.stringify(data))}</div>
     `;
   } catch (err) {
+    if (err.name === 'AbortError' || seq !== state.swapSeq) return;
     out.innerHTML = `<span class="neg">✕ Breach test failed: ${esc(err.message)}</span>`;
+  } finally {
+    if (seq === state.swapSeq) btnBreach.disabled = false;
   }
 }
 
@@ -1708,6 +1834,24 @@ async function connectWalletItem(item) {
     if (!acc?.address) throw new Error('No account returned by wallet');
     state.wallet = { ...item, account: acc };
     state.walletPubkey = acc.address;
+
+    const eventsFeat = item.wallet.features['standard:events'];
+    if (typeof eventsFeat?.on === 'function') {
+      const off = eventsFeat.on('change', ({ accounts }) => {
+        if (!Array.isArray(accounts)) return;
+        const nextAcc = accounts[0] || null;
+        if (!nextAcc?.address) {
+          cleanupWalletListeners();
+          state.wallet = null;
+          state.walletPubkey = null;
+        } else {
+          state.wallet = { ...item, account: nextAcc };
+          state.walletPubkey = nextAcc.address;
+        }
+        updateWalletUi();
+      });
+      if (typeof off === 'function') state.walletCleanup = off;
+    }
   } else {
     const resp = await item.provider.connect();
     const pk = resp?.publicKey || item.provider.publicKey;
@@ -1736,35 +1880,202 @@ async function connectWalletItem(item) {
     }
   }
   updateWalletUi();
+  if (state.walletPubkey) {
+    syncWalletBankroll({ applyToBankroll: state.pendingWalletSync });
+    state.pendingWalletSync = false;
+  }
+}
+
+async function syncWalletBankroll({ applyToBankroll = true } = {}) {
+  if (!state.walletPubkey) {
+    state.pendingWalletSync = true;
+    openWalletModal();
+    return;
+  }
+  const btn = $('syncWalletBankrollBtn');
+  const hint = $('walletBalanceHint');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+  }
+  try {
+    const res = await fetch(
+      `/api/wallet?address=${encodeURIComponent(state.walletPubkey)}&mint=${encodeURIComponent(state.mint)}`
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (hint) {
+      const sym = state.verdict?.token?.symbol || 'Token';
+      const targetNote =
+        data.targetToken && data.targetToken.balance > 0
+          ? ` · Holds ${data.targetToken.balance} ${sym}`
+          : '';
+      const stableTotal = Number(data.stableBalanceUsd ?? data.usdcBalance ?? 0);
+      hint.hidden = false;
+      hint.textContent = `Onchain Mainnet: ${data.solBalance} SOL ($${data.solValueUsd.toFixed(2)}) + $${stableTotal.toFixed(2)} USDC/USDT = $${data.totalLiquidUsd.toFixed(2)}${targetNote}`;
+    }
+    if (applyToBankroll) {
+      if (data.canApplyAsBankroll && data.suggestedBankrollUsd) {
+        state.bankrollUsd = clampBankroll(data.suggestedBankrollUsd);
+        $('bankrollInput').value = String(state.bankrollUsd);
+        highlightBankrollPill(state.bankrollUsd);
+        await Promise.all([loadMatrix(), evaluate()]);
+      } else {
+        showError(
+          `Connected wallet holds $${data.totalLiquidUsd.toFixed(2)} liquid SOL+USDC (< $10 minimum bankroll). Kept current $${state.bankrollUsd.toLocaleString('en-US')} bankroll.`
+        );
+      }
+    }
+  } catch (err) {
+    if (applyToBankroll) showError(`Wallet balance lookup failed: ${err.message}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '◎ Sync Wallet $B';
+    }
+  }
+}
+
+async function signAndBroadcastCappedSwap() {
+  if (!state.pendingSwapTx || !state.wallet || !state.walletPubkey) {
+    openWalletModal();
+    return;
+  }
+  const out = $('execOutputContent');
+  const btn = $('btnSignCappedSwap');
+  if (btn) btn.disabled = true;
+  out.textContent = 'Signing server-capped Jupiter VersionedTransaction in your Solana wallet...';
+  try {
+    const [{ Buffer }, web3] = await withTimeout(
+      Promise.all([
+        import('https://esm.sh/buffer@6.0.3'),
+        import('https://esm.sh/@solana/web3.js@1.98.0')
+      ]),
+      12_000,
+      'Solana SDK load'
+    );
+    if (!globalThis.Buffer) globalThis.Buffer = Buffer;
+    const { Connection, VersionedTransaction } = web3;
+    const conn = new Connection('https://api.mainnet-beta.solana.com', { commitment: 'confirmed' });
+    const rawBytes = Uint8Array.from(Buffer.from(state.pendingSwapTx, 'base64'));
+    const unsignedVtx = VersionedTransaction.deserialize(rawBytes);
+    const txRecentBlockhash = unsignedVtx.message.recentBlockhash;
+
+    let sig = '';
+    if (state.wallet.kind === 'standard') {
+      const signFeat = state.wallet.wallet.features['solana:signTransaction'];
+      const chains = state.wallet.account?.chains || [];
+      const payload = chains.includes('solana:mainnet')
+        ? { transaction: rawBytes, account: state.wallet.account, chain: 'solana:mainnet' }
+        : { transaction: rawBytes, account: state.wallet.account };
+      const signedArr = await signFeat.signTransaction(payload);
+      const signedBytes = signedArr?.[0]?.signedTransaction;
+      if (!signedBytes) throw new Error('Wallet cancelled or returned empty signed transaction');
+      out.textContent = 'Broadcasting server-capped swap transaction to Solana Mainnet...';
+      sig = await withTimeout(
+        conn.sendRawTransaction(signedBytes, { skipPreflight: false, maxRetries: 3 }),
+        15_000,
+        'Mainnet broadcast'
+      );
+    } else if (typeof state.wallet.provider.signTransaction === 'function') {
+      const signedVtx = await state.wallet.provider.signTransaction(unsignedVtx);
+      out.textContent = 'Broadcasting server-capped swap transaction to Solana Mainnet...';
+      sig = await withTimeout(
+        conn.sendRawTransaction(signedVtx.serialize(), { skipPreflight: false, maxRetries: 3 }),
+        15_000,
+        'Mainnet broadcast'
+      );
+    } else {
+      throw new Error('Selected wallet does not support VersionedTransaction signing');
+    }
+
+    out.textContent = `Confirming Mainnet swap ${sig.slice(0, 12)}...`;
+    let fallbackHeight = state.pendingSwapBlockHeight;
+    if (!fallbackHeight) {
+      const latest = await withTimeout(conn.getLatestBlockhash('confirmed'), 10_000, 'Mainnet block height');
+      fallbackHeight = latest.lastValidBlockHeight;
+    }
+    const conf = await withTimeout(
+      conn.confirmTransaction(
+        {
+          signature: sig,
+          blockhash: txRecentBlockhash,
+          lastValidBlockHeight: fallbackHeight
+        },
+        'confirmed'
+      ),
+      30_000,
+      'Mainnet swap confirmation'
+    );
+    if (conf?.value?.err) {
+      throw new Error(`Mainnet swap failed onchain: ${JSON.stringify(conf.value.err)}`);
+    }
+
+    out.innerHTML = `
+      <div class="pos">✓ CAPPED SOLANA MAINNET SWAP CONFIRMED</div>
+      <div class="exec-links-row">
+        <a class="exec-link" href="https://solscan.io/tx/${esc(sig)}" target="_blank" rel="noopener noreferrer">Verify Mainnet Swap on Solscan ↗</a>
+        <a class="exec-link" href="${esc(solscanTokenHref(state.mint))}" target="_blank" rel="noopener noreferrer">Token on Solscan ↗</a>
+      </div>
+    `;
+  } catch (err) {
+    out.innerHTML = `<span class="warn">Swap signing notice: ${esc(err.message)}</span>`;
+  }
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    })
+  ]).finally(() => clearTimeout(timer));
 }
 
 async function signDevnetMemoProof() {
   if (!state.verdict) return;
   const out = $('execOutputContent');
+  const btnMemo = $('btnSignMemo');
   if (!state.wallet || !state.walletPubkey) {
     openWalletModal();
     return;
   }
+  if (btnMemo.disabled) return;
+  btnMemo.disabled = true;
   out.textContent = 'Checking Devnet balance & building Solana Memo proof transaction...';
   try {
-    const [{ Buffer }, web3] = await Promise.all([
-      import('https://esm.sh/buffer@6.0.3'),
-      import('https://esm.sh/@solana/web3.js@1.98.0')
-    ]);
+    const [{ Buffer }, web3] = await withTimeout(
+      Promise.all([
+        import('https://esm.sh/buffer@6.0.3'),
+        import('https://esm.sh/@solana/web3.js@1.98.0')
+      ]),
+      12_000,
+      'Solana SDK load'
+    );
     if (!globalThis.Buffer) globalThis.Buffer = Buffer;
 
     const { Connection, PublicKey, Transaction, TransactionInstruction } = web3;
-    const conn = new Connection('https://api.devnet.solana.com', 'confirmed');
+    const conn = new Connection('https://api.devnet.solana.com', { commitment: 'confirmed' });
     const payer = new PublicKey(state.walletPubkey);
 
-    // Ensure Devnet fee lamports exist; attempt automatic Devnet airdrop if empty
-    let lamports = await conn.getBalance(payer, 'confirmed');
+    // Ensure Devnet fee lamports exist; attempt bounded Devnet airdrop if empty
+    let lamports = await withTimeout(conn.getBalance(payer, 'confirmed'), 10_000, 'Devnet RPC balance check');
     if (lamports < 5000) {
-      out.textContent = '0 Devnet SOL detected — requesting automatic Devnet airdrop...';
+      out.textContent = '0 Devnet SOL detected — requesting bounded Devnet airdrop...';
       try {
-        const dropSig = await conn.requestAirdrop(payer, 100_000_000);
-        await conn.confirmTransaction(dropSig, 'confirmed');
-        lamports = await conn.getBalance(payer, 'confirmed');
+        const dropBh = await withTimeout(conn.getLatestBlockhash('confirmed'), 10_000, 'Devnet blockhash');
+        const dropSig = await withTimeout(conn.requestAirdrop(payer, 100_000_000), 12_000, 'Devnet airdrop');
+        const dropConf = await withTimeout(
+          conn.confirmTransaction(
+            { signature: dropSig, blockhash: dropBh.blockhash, lastValidBlockHeight: dropBh.lastValidBlockHeight },
+            'confirmed'
+          ),
+          20_000,
+          'Devnet airdrop confirmation'
+        );
+        if (dropConf?.value?.err) throw new Error('Airdrop failed onchain');
+        lamports = await withTimeout(conn.getBalance(payer, 'confirmed'), 10_000, 'Devnet balance re-check');
       } catch {
         throw new Error('Wallet has 0 Devnet SOL for fee (~0.000005 SOL). Claim free Devnet SOL at https://faucet.solana.com');
       }
@@ -1780,7 +2091,11 @@ async function signDevnetMemoProof() {
         data: memoData
       })
     );
-    const { blockhash } = await conn.getLatestBlockhash('confirmed');
+    const { blockhash, lastValidBlockHeight } = await withTimeout(
+      conn.getLatestBlockhash('confirmed'),
+      10_000,
+      'Devnet latest blockhash'
+    );
     tx.recentBlockhash = blockhash;
     tx.feePayer = payer;
 
@@ -1789,23 +2104,42 @@ async function signDevnetMemoProof() {
       const signFeat = state.wallet.wallet.features['solana:signTransaction'];
       const serialized = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
       const chains = state.wallet.account?.chains || [];
-      const chainArg = chains.includes('solana:devnet') ? 'solana:devnet' : chains[0];
-      const payload = chainArg
-        ? { transaction: serialized, account: state.wallet.account, chain: chainArg }
+      const payload = chains.includes('solana:devnet')
+        ? { transaction: serialized, account: state.wallet.account, chain: 'solana:devnet' }
         : { transaction: serialized, account: state.wallet.account };
       const signedArr = await signFeat.signTransaction(payload);
       const signedBytes = signedArr?.[0]?.signedTransaction;
       if (!signedBytes) throw new Error('Wallet did not return signed transaction');
-      sig = await conn.sendRawTransaction(signedBytes, { skipPreflight: false });
+      out.textContent = 'Broadcasting Memo transaction to Solana Devnet...';
+      sig = await withTimeout(
+        conn.sendRawTransaction(signedBytes, { skipPreflight: false, maxRetries: 3 }),
+        15_000,
+        'Devnet broadcast'
+      );
     } else if (typeof state.wallet.provider.signTransaction === 'function') {
       const signedTx = await state.wallet.provider.signTransaction(tx);
-      sig = await conn.sendRawTransaction(signedTx.serialize(), { skipPreflight: false });
+      out.textContent = 'Broadcasting Memo transaction to Solana Devnet...';
+      sig = await withTimeout(
+        conn.sendRawTransaction(signedTx.serialize(), { skipPreflight: false, maxRetries: 3 }),
+        15_000,
+        'Devnet broadcast'
+      );
     } else {
       throw new Error('Selected wallet does not support raw signTransaction for Devnet broadcast');
     }
 
+    out.textContent = `Confirming Memo transaction ${sig.slice(0, 12)}... on Solana Devnet (blockhash-bounded)...`;
+    const confirmation = await withTimeout(
+      conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed'),
+      25_000,
+      'Devnet tx confirmation'
+    );
+    if (confirmation?.value?.err) {
+      throw new Error(`Devnet transaction failed onchain: ${JSON.stringify(confirmation.value.err)}`);
+    }
+
     out.innerHTML = `
-      <div class="pos">✓ SOLANA DEVNET MEMO SEALED</div>
+      <div class="pos">✓ SOLANA DEVNET MEMO CONFIRMED ONCHAIN</div>
       <div>Payload: ${esc(state.verdict.proof.memoText)}</div>
       <div class="exec-links-row">
         <a class="exec-link" href="https://solscan.io/tx/${esc(sig)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Verify Tx on Solscan Devnet ↗</a>
@@ -1814,6 +2148,8 @@ async function signDevnetMemoProof() {
     `;
   } catch (err) {
     out.innerHTML = `<span class="warn">Memo signing notice: ${esc(err.message)}</span>`;
+  } finally {
+    btnMemo.disabled = false;
   }
 }
 
@@ -2152,6 +2488,7 @@ async function init() {
   $('btnJupiterQuote').addEventListener('click', requestCappedJupiterQuote);
   $('btnTestBreach').addEventListener('click', simulateFirewallBreach);
   $('btnSignMemo').addEventListener('click', signDevnetMemoProof);
+  $('syncWalletBankrollBtn')?.addEventListener('click', () => syncWalletBankroll({ applyToBankroll: true }));
   $('connectWalletBtn').addEventListener('click', openWalletModal);
   $('closeWalletModal').addEventListener('click', () => { $('walletModal').hidden = true; });
   $('walletModal').addEventListener('click', (e) => {
@@ -2175,6 +2512,7 @@ async function init() {
     } catch {}
     state.wallet = null;
     state.walletPubkey = null;
+    if ($('walletBalanceHint')) $('walletBalanceHint').hidden = true;
     updateWalletUi();
   });
 

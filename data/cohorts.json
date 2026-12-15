@@ -1,192 +1,222 @@
 {
-  "version": "2.0.0-empirical",
-  "calibratedAt": "2026-12-08T16:23:31.616Z",
+  "version": "3.0.0-empirical-isotonic",
+  "calibratedAt": "2026-12-15T15:33:28.903Z",
   "sourceEndpoint": "https://pro-api.coingecko.com/api/v3/onchain/pools/megafilter",
   "reproduceCommand": "npm run calibrate",
   "dexLpFeeBps": 30,
-  "totalUniquePoolsSampled": 1218,
-  "methodology": "Empirically calibrated directly from CoinGecko Analyst Onchain Megafilter (networks=solana&sort=pool_created_at_desc) with zero synthetic numbers. Unbiased chronological cross-sections are evaluated across 6 age x reserve strata. A pool is classified ALIVE iff reserve_in_usd >= $5,000, h24_volume_usd >= $250, h24_tx >= 2, h24_sells >= 1 (non-honeypot), and h24_price_change > -75%; otherwise DEAD/ZOMBIE.",
-  "calibrationWindow": "Live CoinGecko Onchain Megafilter · Unbiased Chronological Solana Sample",
+  "totalUniquePoolsSampled": 1268,
+  "methodology": "Empirically calibrated directly from CoinGecko Analyst Onchain Megafilter (networks=solana&sort=pool_created_at_desc) with zero synthetic numbers and no minimum-volume filter (zero-volume zombie pools included). Cross-sectional liveness across 6 age x reserve strata and 7 dual-tier age buckets (Executable Reserves vs Thin Long-Tail <$15K): a pool is ALIVE iff reserve_in_usd >= $1,000, h24_volume_usd >= $250, two-way flow (h24 buys >= 2 & sells >= 2), and h24_price_change > -65%; otherwise DEAD/ZOMBIE. Finite-sample inversions across ordered depth strata are resolved via non-parametric Pool-Adjacent-Violators (PAVA) isotonic pooling, preserving rawAliveBps alongside isotonicAliveBps.",
+  "calibrationWindow": "Live CoinGecko Onchain Megafilter · Unbiased Cross-Sectional Solana Sample (Zero-Volume Included)",
   "cohorts": [
     {
       "id": "institutional_rwa_bluechip",
       "label": "Mature Institutional & RWA (>=180d, L >= $500K)",
       "minAgeDays": 180,
       "minLiquidityUsd": 500000,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=4320&reserve_in_usd_min=500000&reserve_in_usd_max=50000000&h24_volume_usd_min=100",
-      "samplePools": 120,
-      "alivePools": 117,
-      "deadPools": 3,
-      "survival30dBps": 9750,
-      "expectedPayoffBps": 19342,
-      "medianReserveUsd": 1934837.5,
-      "medianVolume24hUsd": 145651.65,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=4320&reserve_in_usd_min=500000&reserve_in_usd_max=50000000",
+      "samplePools": 118,
+      "alivePools": 79,
+      "deadPools": 39,
+      "rawAliveBps": 6695,
+      "survival30dBps": 7486,
+      "medianGainPct": 2.35,
+      "medianLossPct": 4.8,
+      "medianReserveUsd": 2096576.63,
+      "medianVolume24hUsd": 162411.34,
       "verifiableSamples": {
         "livePool": {
-          "address": "Dr66hc5PYVU3MCzj2V5LoaxNPgfkuyuCViFoHe3xBow6",
-          "name": "BDGA / USDC",
-          "reserveUsd": 14884686.29,
-          "volume24hUsd": 145413.06,
-          "createdAt": "2026-06-11T08:56:00Z"
+          "address": "FnzKY6x7entQ1eR3D225dQyT7ybfka4PskBMQhb8L3CC",
+          "name": "ANSEM / SOL",
+          "reserveUsd": 639594.52,
+          "volume24hUsd": 257353.99,
+          "createdAt": "2026-06-16T21:05:48Z"
         },
         "deadPool": {
-          "address": "CFYmVUEYikV8DaKDNs6WSHC5uAxG6T7KqFBCsAebACFu",
-          "name": "P2P / USDC",
-          "reserveUsd": 1936883.31,
-          "volume24hUsd": 594.13,
-          "createdAt": "2026-04-01T14:01:16Z"
+          "address": "7U2apS8QLnKpi1GSBKB7iNBDSem36z58ptdtdKeeWpkF",
+          "name": "Boo! / USDC",
+          "reserveUsd": 1744182.44,
+          "volume24hUsd": 41.11,
+          "createdAt": "2026-06-12T23:37:38Z"
         }
       },
-      "riskTier": "LOW"
+      "riskTier": "LOW",
+      "isotonicAliveBps": 7486,
+      "isotonicPooled": true
     },
     {
       "id": "established_liquid",
       "label": "Established Liquid Pool (>=90d, L >= $250K)",
       "minAgeDays": 90,
       "minLiquidityUsd": 250000,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=2160&reserve_in_usd_min=250000&reserve_in_usd_max=500000&h24_volume_usd_min=100",
-      "samplePools": 115,
-      "alivePools": 110,
-      "deadPools": 5,
-      "survival30dBps": 9565,
-      "expectedPayoffBps": 11500,
-      "medianReserveUsd": 359556.5,
-      "medianVolume24hUsd": 52129.66,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=2160&reserve_in_usd_min=250000&reserve_in_usd_max=500000",
+      "samplePools": 120,
+      "alivePools": 94,
+      "deadPools": 26,
+      "rawAliveBps": 7833,
+      "survival30dBps": 7486,
+      "medianGainPct": 1.31,
+      "medianLossPct": 4.46,
+      "medianReserveUsd": 357075.92,
+      "medianVolume24hUsd": 41267.89,
       "verifiableSamples": {
         "livePool": {
-          "address": "EHFjfNEwmbmiy8nBTe4WHuzfMKHyUMLH951wEGUL9nt3",
-          "name": "WECAN / USDC",
-          "reserveUsd": 495296.17,
-          "volume24hUsd": 3935.61,
-          "createdAt": "2026-08-31T18:20:51Z"
+          "address": "ApniVWuZbZoruTAJdyJcLBA4AVw4DKGdV5fHxo6qrAZT",
+          "name": "AAPLx / USDC",
+          "reserveUsd": 254121.79,
+          "volume24hUsd": 78429.28,
+          "createdAt": "2026-09-11T06:20:23Z"
         },
         "deadPool": {
-          "address": "Gms3MaNaz9mFKWwh3dvrHTF7f6FWstcPis21YYNPq3Fr",
-          "name": "SolaDao / SOL",
-          "reserveUsd": 320259.57,
-          "volume24hUsd": 550.83,
-          "createdAt": "2026-08-13T04:50:26Z"
+          "address": "4e3fjF9KBRuze7B5pPJFhG6RfZngiMkk47uqjKExepCe",
+          "name": "PAID / USDC",
+          "reserveUsd": 314309.15,
+          "volume24hUsd": 4.79,
+          "createdAt": "2026-09-15T23:26:29Z"
         }
       },
-      "riskTier": "LOW"
+      "riskTier": "LOW",
+      "isotonicAliveBps": 7486,
+      "isotonicPooled": true
     },
     {
       "id": "mid_seasoned",
       "label": "Seasoned Mid-Depth Pool (>=30d, L >= $100K)",
       "minAgeDays": 30,
       "minLiquidityUsd": 100000,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=720&reserve_in_usd_min=100000&reserve_in_usd_max=250000&h24_volume_usd_min=100",
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=720&reserve_in_usd_min=100000&reserve_in_usd_max=250000",
       "samplePools": 120,
-      "alivePools": 105,
-      "deadPools": 15,
-      "survival30dBps": 8750,
-      "expectedPayoffBps": 13561,
-      "medianReserveUsd": 162121.48,
-      "medianVolume24hUsd": 34001.47,
+      "alivePools": 95,
+      "deadPools": 25,
+      "rawAliveBps": 7917,
+      "survival30dBps": 7486,
+      "medianGainPct": 5.04,
+      "medianLossPct": 5.55,
+      "medianReserveUsd": 148133.8,
+      "medianVolume24hUsd": 33145.48,
       "verifiableSamples": {
         "livePool": {
-          "address": "hPepu6zAuzJfFZshUWhsiPqG4LFe1FhHsd9gbQy45nE",
-          "name": "SPACEX / SPCX",
-          "reserveUsd": 173659.58,
-          "volume24hUsd": 11773.95,
-          "createdAt": "2026-11-05T17:27:39Z"
+          "address": "DVAL9XNYX2YnDLtwRkb3KLarJxwVGmNYYXBg46Hp8kZK",
+          "name": "popferret / SOL",
+          "reserveUsd": 136232.62,
+          "volume24hUsd": 59199.25,
+          "createdAt": "2026-11-14T20:16:10Z"
         },
         "deadPool": {
-          "address": "7SzMpbFLyJvreNi2b8LB59DiTSTi7pebr4i5o7NoYN1s",
-          "name": "FIGUREAI / USDC",
-          "reserveUsd": 136892.33,
-          "volume24hUsd": 138.9,
-          "createdAt": "2026-11-06T16:34:25Z"
+          "address": "Db2kvvvbNZHgBXyb8KW3ajsHbZjKVNuzvbPybnTij1MP",
+          "name": "WDT / USDC",
+          "reserveUsd": 121280.61,
+          "volume24hUsd": 0,
+          "createdAt": "2026-11-10T02:37:14Z"
         }
       },
-      "riskTier": "MODERATE"
+      "riskTier": "MODERATE",
+      "isotonicAliveBps": 7486,
+      "isotonicPooled": true
     },
     {
       "id": "young_emerging",
       "label": "Emerging / Moderate-Depth Pool (>=7d, L >= $40K)",
       "minAgeDays": 7,
       "minLiquidityUsd": 40000,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=168&reserve_in_usd_min=40000&reserve_in_usd_max=100000&h24_volume_usd_min=100",
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=168&reserve_in_usd_min=40000&reserve_in_usd_max=100000",
       "samplePools": 120,
-      "alivePools": 95,
-      "deadPools": 25,
-      "survival30dBps": 7917,
-      "expectedPayoffBps": 11500,
-      "medianReserveUsd": 53894.84,
-      "medianVolume24hUsd": 9209.87,
+      "alivePools": 67,
+      "deadPools": 53,
+      "rawAliveBps": 5583,
+      "survival30dBps": 5583,
+      "medianGainPct": 3.7,
+      "medianLossPct": 4.61,
+      "medianReserveUsd": 54284.82,
+      "medianVolume24hUsd": 4262.57,
       "verifiableSamples": {
         "livePool": {
-          "address": "HULPH39ikTov5n4AKVCbrPTG1rStXCcsdvu7Q1QpuayK",
-          "name": "SOL / USDT",
-          "reserveUsd": 87591.52,
-          "volume24hUsd": 292948.04,
-          "createdAt": "2026-12-01T09:34:23Z"
+          "address": "5jZwvr98M6UkExfGEU1bE9fg2yU8dZpcUpteXFEFoWTx",
+          "name": "ELEVENLABS / USDC",
+          "reserveUsd": 95747.07,
+          "volume24hUsd": 143575.4,
+          "createdAt": "2026-12-08T15:03:31Z"
         },
         "deadPool": {
-          "address": "GxffRVmkhkxN9S9ZRBQLKzHDAfXcY4ZRyBcqJjcmdWaJ",
-          "name": "SPHR / USDC",
-          "reserveUsd": 42993.27,
-          "volume24hUsd": 3148.51,
-          "createdAt": "2026-12-01T16:13:30Z"
+          "address": "nZGmN84yiSAQ6RzRttNtVLCixJuBUvaQb5q1beDgbt5",
+          "name": "TRMP / SOL",
+          "reserveUsd": 66476,
+          "volume24hUsd": 0,
+          "createdAt": "2026-12-08T14:43:07Z"
         }
       },
-      "riskTier": "ELEVATED"
+      "riskTier": "ELEVATED",
+      "isotonicAliveBps": 5583,
+      "isotonicPooled": false
     },
     {
       "id": "fresh_launch",
       "label": "Thin-Reserve or Fresh Pool (>=24h, L >= $15K)",
       "minAgeDays": 1,
       "minLiquidityUsd": 15000,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=168&reserve_in_usd_min=15000&reserve_in_usd_max=40000&h24_volume_usd_min=50",
-      "samplePools": 69,
-      "alivePools": 50,
-      "deadPools": 19,
-      "survival30dBps": 7246,
-      "expectedPayoffBps": 21000,
-      "medianReserveUsd": 19792.32,
-      "medianVolume24hUsd": 15342.71,
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=168&reserve_in_usd_min=15000&reserve_in_usd_max=40000",
+      "samplePools": 120,
+      "alivePools": 8,
+      "deadPools": 112,
+      "rawAliveBps": 667,
+      "survival30dBps": 2083,
+      "medianGainPct": 50.45,
+      "medianLossPct": 22.6,
+      "medianReserveUsd": 22772.21,
+      "medianVolume24hUsd": 0,
       "verifiableSamples": {
         "livePool": {
-          "address": "8EqKabQ3p2ekfvBeLKc9Anc37ojiTx24wpzSsqZ1M2u7",
-          "name": "KIMIKO / SOL",
-          "reserveUsd": 17633.93,
-          "volume24hUsd": 193049.03,
-          "createdAt": "2026-12-07T16:18:10Z"
+          "address": "2b2v81VJho85di57GGYEr3zLXxaQSwVLMnnM7qaUS5gm",
+          "name": "doge / SOL",
+          "reserveUsd": 28108.95,
+          "volume24hUsd": 562.49,
+          "createdAt": "2026-12-14T15:16:28Z"
         },
         "deadPool": {
-          "address": "76Vzc79rX3YUPXQZt9dwjrJZaMUHiAy5uHHDqHkWDSB5",
-          "name": "speedrun / SOL",
-          "reserveUsd": 15724.4,
-          "volume24hUsd": 225.71,
-          "createdAt": "2026-12-07T16:16:37Z"
+          "address": "Ad6GWC6RF1w9Tky4ujckmQedYG6CGHbn5LJfEgUhk2Fy",
+          "name": "BDOG / SOL",
+          "reserveUsd": 31834.15,
+          "volume24hUsd": 0,
+          "createdAt": "2026-12-14T15:23:39Z"
         }
       },
-      "riskTier": "HIGH"
+      "riskTier": "HIGH",
+      "isotonicAliveBps": 2083,
+      "isotonicPooled": true
     },
     {
       "id": "micro_illiquid_trap",
       "label": "Micro / Illiquid Trap (<$15K or <24h)",
       "minAgeDays": 0,
       "minLiquidityUsd": 0,
-      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=720&reserve_in_usd_min=1000&reserve_in_usd_max=15000&h24_volume_usd_min=50",
+      "megafilterQuery": "networks=solana&sort=pool_created_at_desc&pool_created_hour_min=24&pool_created_hour_max=720&reserve_in_usd_min=1000&reserve_in_usd_max=15000",
       "samplePools": 120,
-      "alivePools": 0,
-      "deadPools": 120,
-      "survival30dBps": 0,
-      "expectedPayoffBps": 21000,
-      "medianReserveUsd": 1361.82,
-      "medianVolume24hUsd": 568.4,
+      "alivePools": 42,
+      "deadPools": 78,
+      "rawAliveBps": 3500,
+      "survival30dBps": 2083,
+      "medianGainPct": 30.05,
+      "medianLossPct": 12.71,
+      "medianReserveUsd": 1322.59,
+      "medianVolume24hUsd": 58.64,
       "verifiableSamples": {
-        "livePool": null,
+        "livePool": {
+          "address": "DRSqDraHUN8VE1qHo5Abs2xRintxEqqtGcJXMHqJGBDW",
+          "name": "QUALITY / SOL",
+          "reserveUsd": 1227.07,
+          "volume24hUsd": 10825.91,
+          "createdAt": "2026-12-14T15:32:00Z"
+        },
         "deadPool": {
-          "address": "73A2FRGR4LkHqUe7A4xBUugLpPS9M2aukvFfbKYHdfea",
-          "name": "PRADA3 / SOL",
-          "reserveUsd": 1464.01,
-          "volume24hUsd": 384.96,
-          "createdAt": "2026-12-07T16:23:00Z"
+          "address": "Up1MiJFQvDD8KrprmZmjDYXw84p9LWGxVx5vKH38fHb",
+          "name": "PMAS / USDC",
+          "reserveUsd": 3050.25,
+          "volume24hUsd": 23.43,
+          "createdAt": "2026-12-14T15:32:00Z"
         }
       },
-      "riskTier": "CRITICAL"
+      "riskTier": "CRITICAL",
+      "isotonicAliveBps": 2083,
+      "isotonicPooled": true
     }
   ],
   "survivalCurvePoints": [
@@ -194,50 +224,64 @@
       "ageLabel": "<24h",
       "ageDays": 0.5,
       "samplePools": 80,
-      "alivePct": 6.3,
-      "deadPct": 93.7
+      "thinSamplePools": 60,
+      "alivePct": 43.8,
+      "deadPct": 56.2,
+      "thinTailAlivePct": 40
     },
     {
-      "ageLabel": "3d",
+      "ageLabel": "3d+",
       "ageDays": 3,
       "samplePools": 80,
-      "alivePct": 20,
-      "deadPct": 80
+      "thinSamplePools": 60,
+      "alivePct": 1.3,
+      "deadPct": 98.7,
+      "thinTailAlivePct": 0
     },
     {
-      "ageLabel": "7d",
+      "ageLabel": "7d+",
       "ageDays": 7,
       "samplePools": 80,
-      "alivePct": 61.3,
-      "deadPct": 38.7
+      "thinSamplePools": 60,
+      "alivePct": 46.3,
+      "deadPct": 53.7,
+      "thinTailAlivePct": 0
     },
     {
-      "ageLabel": "14d",
+      "ageLabel": "14d+",
       "ageDays": 14,
-      "samplePools": 75,
-      "alivePct": 82.7,
-      "deadPct": 17.3
+      "samplePools": 80,
+      "thinSamplePools": 60,
+      "alivePct": 66.3,
+      "deadPct": 33.7,
+      "thinTailAlivePct": 6.7
     },
     {
-      "ageLabel": "30d",
+      "ageLabel": "30d+",
       "ageDays": 30,
       "samplePools": 80,
-      "alivePct": 77.5,
-      "deadPct": 22.5
+      "thinSamplePools": 60,
+      "alivePct": 80,
+      "deadPct": 20,
+      "thinTailAlivePct": 5
     },
     {
-      "ageLabel": "90d",
+      "ageLabel": "90d+",
       "ageDays": 90,
       "samplePools": 80,
-      "alivePct": 92.5,
-      "deadPct": 7.5
+      "thinSamplePools": 60,
+      "alivePct": 75,
+      "deadPct": 25,
+      "thinTailAlivePct": 3.3
     },
     {
       "ageLabel": "180d+",
       "ageDays": 180,
-      "samplePools": 79,
-      "alivePct": 100,
-      "deadPct": 0
+      "samplePools": 80,
+      "thinSamplePools": 60,
+      "alivePct": 58.8,
+      "deadPct": 41.2,
+      "thinTailAlivePct": 8.3
     }
   ]
 }

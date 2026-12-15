@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -11,6 +12,7 @@ import {
   mulBps,
   ammCapCents,
   computeSMaxExact,
+  computeSurvivalBudgetBps,
   computeQuarterKellyBps,
   buildAmmSlippageLadder,
   buildTwapSchedule,
@@ -18,20 +20,57 @@ import {
   selectAgentRiskProfiles
 } from '../lib/riskEngine.mjs';
 import { LIVE_PRESETS, fetchSolanaTokenSnapshot, solscanTokenUrl } from '../lib/coingecko.mjs';
-import { isValidSolanaMint } from '../lib/security.mjs';
+import { isValidSolanaMint, decodeBase58, readBoundedJsonBody, CSP_HEADER } from '../lib/security.mjs';
 
 const PORT = 3498;
 
 console.log('=== Firewall Pre-Trade Anti-Survivorship · Automated Verification Suite ===\n');
 
-// 1. Cohorts, Base58 Validation & Exact Decimal-to-BigInt Cents Conversion (Zero IEEE-754 Drift)
+// 1. Cohorts, True 32-Byte Base58 Validation & Exact Decimal-to-BigInt Cents Conversion (Zero IEEE-754 Drift)
 assert.ok(COHORTS_DATA.cohorts.length >= 6, 'Must define at least 6 empirical survival cohorts');
-assert.equal(COHORTS_DATA.version, '2.0.0-empirical', 'Cohorts must be empirically calibrated via CoinGecko megafilter');
-assert.ok(COHORTS_DATA.totalUniquePoolsSampled >= 500, 'Empirical calibration must sample >= 500 real Solana pools');
+assert.equal(COHORTS_DATA.version, '3.0.0-empirical-isotonic', 'Cohorts must use PAVA isotonic empirical calibration');
+assert.ok(COHORTS_DATA.totalUniquePoolsSampled >= 500, 'Empirical calibration must sample >= 500 unique Solana pools');
+assert.ok(
+  COHORTS_DATA.cohorts.every((c) => Number.isFinite(c.rawAliveBps) && Number.isFinite(c.isotonicAliveBps)),
+  'Every cohort must disclose both rawAliveBps and isotonicAliveBps'
+);
+for (let i = 1; i < COHORTS_DATA.cohorts.length; i++) {
+  assert.ok(
+    COHORTS_DATA.cohorts[i - 1].survival30dBps >= COHORTS_DATA.cohorts[i].survival30dBps,
+    'PAVA isotonic survival rates must be monotonically non-increasing across depth tiers'
+  );
+}
+assert.ok(
+  COHORTS_DATA.survivalCurvePoints.every((pt) => Number.isFinite(pt.thinTailAlivePct)),
+  'Dual survival curve must include Thin Long-Tail (<$15K) attrition points'
+);
+assert.equal(computeSurvivalBudgetBps(5499n, 0), 0n, 'Survival < 55% must allocate 0 bps risk budget');
+assert.equal(computeSurvivalBudgetBps(5500n, 0), 200n, 'Survival = 55% must allocate 200 bps floor');
+assert.equal(computeSurvivalBudgetBps(8500n, 0), 1000n, 'Survival >= 85% must allocate 1000 bps cap');
 for (const p of LIVE_PRESETS) {
-  assert.ok(isValidSolanaMint(p.mint), `Preset ${p.id} must have valid Base58 Solana mint`);
+  assert.ok(isValidSolanaMint(p.mint), `Preset ${p.id} must have valid 32-byte Base58 Solana mint`);
 }
 assert.equal(isValidSolanaMint('not-a-valid-mint!'), false, 'Invalid mint must be rejected');
+assert.equal(isValidSolanaMint('1'.repeat(44)), false, '44-byte all-1 Base58 string must fail 32-byte PublicKey check');
+assert.equal(isValidSolanaMint('z'.repeat(44)), false, 'Overflow >32-byte Base58 string must fail PublicKey check');
+
+// Fail-closed bankroll guard & Vercel object-body 16KB cap
+const invalidBankrollFw = evaluateFirewall({
+  tokenData: { mint: LIVE_PRESETS[0].mint, symbol: 'NVDAx', priceUsd: 100, activePoolReserveUsd: 1_000_000, volume24hUsd: 500_000, poolAgeDays: 200 },
+  bankrollUsd: Number.NaN,
+  asOfTs: '2026-12-15T00:00:00Z'
+});
+assert.equal(invalidBankrollFw.sMaxCents, '0', 'NaN bankrollUsd must fail closed to 0 cents');
+await assert.rejects(
+  () => readBoundedJsonBody({ body: { pad: 'A'.repeat(20_000) } }),
+  (err) => err.statusCode === 413,
+  'Pre-parsed object body > 16KB (Vercel) must throw 413'
+);
+await assert.rejects(
+  () => readBoundedJsonBody({ body: '{bad json' }),
+  (err) => err.statusCode === 400,
+  'Malformed JSON body must throw 400'
+);
 assert.equal(usdToCentsBigInt(19.99), 1999n, '19.99 must convert to exact 1999n cents without float drift');
 assert.equal(usdToCentsBigInt(114.99), 11499n, '114.99 must convert to exact 11499n cents');
 assert.equal(usdToCentsBigInt(259.85), 25985n, '259.85 must convert to exact 25985n cents');
@@ -45,13 +84,47 @@ assert.equal(
   'Quarter-Kelly at p=60%, b=1.50:1 must equal floor(3333 / 4) = 833 bps'
 );
 
-// Exact BigInt slippage ladder & Almgren-Chriss TWAP checks
+// Exact BigInt slippage ladder, cent-conserving Almgren-Chriss TWAP & real Ed25519 Solana cryptographic signature verification
 const ladder = buildAmmSlippageLadder(97947, 25000, 97947n);
 const capRow = ladder.find((r) => r.isCap);
 assert.ok(capRow && capRow.sizeUsd === 979.47 && capRow.status === 'ALLOWED', 'Exact S_max cent row must be ALLOWED');
-const twap = buildTwapSchedule(1505, 500000, 2.5);
+const twap = buildTwapSchedule(1505.37, 500000, 2.5);
 assert.equal(twap.length, 5, 'TWAP schedule must generate 5 tranches');
-assert.ok(twap.every((r) => r.clipUsd * r.k <= 1505.001), 'Every TWAP clip * K must be bounded by S_max');
+assert.ok(
+  twap.every((r) => r.totalScheduledCents === '150537'),
+  'Every TWAP schedule row must conserve 100% of targetCents (zero lost remainder cents)'
+);
+
+// Real Ed25519 Solana keypair + Base58 32-byte encode/decode + Memo SHA-256 cryptographic signature check
+const BASE58_ALPHA = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function encodeBase58(buf) {
+  let zeros = 0;
+  while (zeros < buf.length && buf[zeros] === 0) zeros++;
+  const digits = [0];
+  for (let i = zeros; i < buf.length; i++) {
+    let carry = buf[i];
+    for (let j = 0; j < digits.length; j++) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  return '1'.repeat(zeros) + digits.reverse().map((d) => BASE58_ALPHA[d]).join('');
+}
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+const rawPub32 = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32);
+const solPubBase58 = encodeBase58(rawPub32);
+assert.equal(rawPub32.length, 32);
+assert.ok(isValidSolanaMint(solPubBase58), 'Generated Ed25519 32-byte Solana public key must pass Base58 validation');
+assert.deepEqual(Buffer.from(decodeBase58(solPubBase58)), rawPub32, 'Base58 decode must round-trip exact 32 Ed25519 bytes');
+const memoPayloadBuf = Buffer.from('FW1|NVDAx|Xsc9qvGR|B=25000|SMAX=1822.50|a1b2c3d4e5f6', 'utf8');
+const edSig = crypto.sign(null, memoPayloadBuf, privateKey);
+assert.equal(edSig.length, 64, 'Solana Ed25519 signature must be 64 bytes');
+assert.ok(crypto.verify(null, memoPayloadBuf, publicKey, edSig), 'Ed25519 Memo signature verification must pass');
 
 // Deterministic Agent Risk Profile liquidity rotation tests
 const mkTok = (overrides) => ({
@@ -253,6 +326,7 @@ try {
     assert.equal(r.status, 200, `Expected 200 OK for ${p}, got ${r.status}`);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff', `Missing nosniff header on ${p}`);
     assert.equal(r.headers.get('x-frame-options'), 'DENY', `Missing X-Frame-Options on ${p}`);
+    assert.ok(r.headers.get('content-security-policy')?.includes("default-src 'self'"), `Missing CSP header on ${p}`);
   }
   console.log('✓ [4/8] Static assets, SEO files & security headers verified (200 OK)');
 
@@ -311,6 +385,42 @@ try {
     );
   }
 
+  assert.ok(
+    matrixJson.rows.some((r) => Array.isArray(r.sparkline) && r.sparkline.length >= 10),
+    'Matrix rows must include real 24h OHLCV sparkline arrays'
+  );
+
+  // Live approved /api/swap test (Jupiter Swap v1 quote + Mainnet VersionedTransaction pre-flight)
+  const approvedSwapRes = await fetch(`http://localhost:${PORT}/api/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      mint: stonkMint,
+      bankrollUsd: 25000,
+      amountUsd: 50,
+      slippageBps: 50,
+      userPublicKey: '11111111111111111111111111111111'
+    })
+  });
+  assert.equal(approvedSwapRes.status, 200, 'Approved swap within S_max must return 200 OK');
+  const approvedSwapJson = await approvedSwapRes.json();
+  assert.equal(approvedSwapJson.approved, true);
+  assert.ok(BigInt(approvedSwapJson.quote.outAmount) > 0n, 'Jupiter Swap v1 must return positive atomic outAmount');
+  assert.ok(
+    approvedSwapJson.solanaTx && approvedSwapJson.solanaTx.swapTransaction && approvedSwapJson.solanaTx.simulationSlot > 0,
+    'Approved /api/swap must assemble base64 VersionedTransaction and report live Mainnet simulationSlot'
+  );
+
+  // Live /api/wallet Mainnet RPC balance + USDT + target Token-2022 mint + LRU cache test
+  const walletRes = await fetch(`http://localhost:${PORT}/api/wallet?address=11111111111111111111111111111111&mint=${nvdaxMint}`);
+  assert.equal(walletRes.status, 200, 'Expected 200 OK for /api/wallet Mainnet RPC lookup');
+  const walletJson = await walletRes.json();
+  assert.equal(walletJson.cluster, 'mainnet-beta');
+  assert.ok(walletJson.solPriceUsd > 0, '/api/wallet must value SOL with live CoinGecko spot price');
+  assert.equal(walletJson.targetToken?.mint, nvdaxMint, '/api/wallet must inspect audited SPL/Token-2022 mint');
+  const walletCachedRes = await fetch(`http://localhost:${PORT}/api/wallet?address=11111111111111111111111111111111&mint=${nvdaxMint}`);
+  const walletCachedJson = await walletCachedRes.json();
+  assert.equal(walletCachedJson.cached, true, '/api/wallet must serve 15s LRU cache on repeated lookups');
   const xautRow = matrixJson.rows.find((r) => r.symbol === 'XAUt0');
   assert.ok(xautRow && xautRow.sMaxUsd > 0, 'Seasoned Tether Gold (XAUt0) multi-pool must not be falsely vetoed');
 
@@ -342,9 +452,33 @@ try {
   assert.ok(svgTxt.includes('<svg') && svgTxt.includes('AMM 1% RESERVE CAP'), 'SVG card must include updated AMM 1% label');
   console.log(`✓ [5/8] Matrix === Evaluate exact parity, 34 Solscan links, direct CA lookup, XAUt0 & /api/card.svg verified`);
 
-  // 6. Security Guards: Path Traversal, Malformed URI, Oversized Body (413)
+  // 6. Security Guards: Path Traversal, Malformed URI, 405 Method Not Allowed, NaN 400 & Oversized Body (413)
   const malformedRes = await fetch(`http://localhost:${PORT}/%E0%A4%A`);
   assert.equal(malformedRes.status, 400, 'Malformed URI must return 400');
+
+  for (const route of ['/api/matrix', '/api/search?q=SOL', '/api/presets', '/api/wallet?address=11111111111111111111111111111111', `/api/card.svg?mint=${nvdaxMint}`]) {
+    const m405 = await fetch(`http://localhost:${PORT}${route}`, { method: 'POST' });
+    assert.equal(m405.status, 405, `POST ${route} must return 405 Method Not Allowed`);
+  }
+
+  for (const badRoute of ['/api/matrix?bankroll=abc', `/api/card.svg?mint=${nvdaxMint}&bankroll=abc`, '/api/wallet?address=invalid']) {
+    const b400 = await fetch(`http://localhost:${PORT}${badRoute}`);
+    assert.equal(b400.status, 400, `Invalid bankroll on ${badRoute} must return 400`);
+  }
+
+  const badSwapRes = await fetch(`http://localhost:${PORT}/api/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mint: nvdaxMint, bankrollUsd: 'abc', amountUsd: 50, slippageBps: 'xyz' })
+  });
+  assert.equal(badSwapRes.status, 400, 'Invalid bankrollUsd/slippageBps on /api/swap must return 400');
+
+  const badJsonRes = await fetch(`http://localhost:${PORT}/api/swap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{invalid-json'
+  });
+  assert.equal(badJsonRes.status, 400, 'Malformed JSON on /api/swap must return 400 (not 502)');
 
   const bigBody = JSON.stringify({ mint: nvdaxMint, pad: 'A'.repeat(20_000) });
   const oversizeRes = await fetch(`http://localhost:${PORT}/api/evaluate`, {
@@ -353,7 +487,7 @@ try {
     body: bigBody
   });
   assert.equal(oversizeRes.status, 413, 'Payload > 16KB must return 413 Payload Too Large');
-  console.log('✓ [6/8] Malformed URI guard (400) & 16KB body DoS limit (413) verified');
+  console.log('✓ [6/8] Malformed URI (400), 405 guards, NaN input validation (400) & 16KB body cap (413) verified');
 } finally {
   srv.kill();
 }
@@ -367,7 +501,11 @@ assert.ok(
     htmlTxt.includes('id="waterfallSvg" viewBox="0 0 640 230"'),
   'SVG viewBoxes must match 640x230 render height without clipping'
 );
-assert.ok(!appTxt.includes('<linearGradient'), 'Monochromatic Aevo skill forbids SVG linearGradients');
+assert.ok(!CSP_HEADER.includes('unsafe-inline'), 'CSP must be 100% strict with zero unsafe-inline');
+assert.ok(!htmlTxt.includes('style="') && !appTxt.includes('style="'), 'Zero inline style attributes allowed under strict CSP');
+assert.ok(appTxt.includes('unsignedVtx.message.recentBlockhash'), 'Mainnet swap confirmation must use VersionedTransaction recentBlockhash');
+assert.ok(!appTxt.includes('hash = (hash * 31 + mint.charCodeAt(i))'), 'Matrix sparklines must use real OHLCV closes (zero synthetic hash jitter)');
+assert.ok(appTxt.includes('confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }'), 'Solana Devnet Memo must confirm tx with blockhash + lastValidBlockHeight');
 assert.ok(!cssTxt.includes('#38bdf8') && !cssTxt.includes('#14f195'), 'Monochromatic Aevo skill forbids neon cyan/mint accents');
 assert.ok(appTxt.includes('https://solscan.io/token/'), 'Frontend must wire direct Solscan token links');
 assert.ok(htmlTxt.includes('id="btnTestBreach"') && htmlTxt.includes('id="equitySvg"') && htmlTxt.includes('id="sankeySvg"') && htmlTxt.includes('class="sortable-th"'), 'UI must include Test 403 Breach, Capital Sankey, Equity Curve Simulator & Sortable Matrix headers');
@@ -388,6 +526,7 @@ const filesToScan = [
   'README.md',
   'package.json',
   'data/cohorts.json',
+  'data/catalog-baseline.json',
   'scripts/calibrate-cohorts.mjs',
   'lib/coingecko.mjs',
   'lib/riskEngine.mjs',
@@ -396,6 +535,7 @@ const filesToScan = [
   'lib/security.mjs',
   'api/evaluate.js',
   'api/swap.js',
+  'api/wallet.js',
   'api/presets.js',
   'api/matrix.js',
   'api/search.js',

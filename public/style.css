@@ -382,7 +382,10 @@ html, body {
 .preset-tag.neutral { color: var(--text-primary); border-color: var(--border-strong); }
 .preset-tag.warn { color: var(--warn); border-color: rgba(234, 179, 8, 0.35); }
 .preset-tag.neg { color: var(--neg); border-color: rgba(239, 68, 68, 0.35); }
-.preset-cap { font-size: 11px; color: var(--text-secondary); line-height: 1.35; }
+.preset-name { margin-top: 5px; }
+.preset-cap { font-size: 11px; color: var(--text-secondary); line-height: 1.35; margin-top: 3px; }
+.dd-notice { padding: 10px 12px; }
+.text-right { text-align: right; }
 .preset-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-subtle); }
 
 /* Redesigned Aevo Command Selector Bar */
@@ -768,10 +771,10 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 12px;
-  flex-wrap: wrap;
 }
+.panel-head > div:first-child { min-width: 0; flex: 1 1 auto; }
 .panel-sub { margin: 3px 0 0; }
 .chip {
   padding: 3px 8px;
@@ -779,6 +782,8 @@ html, body {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .svg-wrap { position: relative; width: 100%; overflow: hidden; }
@@ -814,8 +819,12 @@ html, body {
 }
 
 @media (max-width: 768px) {
+  .panel-head { flex-wrap: wrap; }
   .sankey-kpis { grid-template-columns: 1fr; gap: 10px; }
   .sankey-kpi-center { border-left: none; border-right: none; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); padding: 8px 0; }
+  .sankey-stage, .equity-stage { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .sankey-stage svg { min-width: 680px; }
+  .equity-stage svg { min-width: 720px; }
 }
 
 .chart-tooltip {

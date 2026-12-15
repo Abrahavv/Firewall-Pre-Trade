@@ -8,10 +8,10 @@
 | **Live App** | **https://firewall-pre-trade.vercel.app/** |
 | **Built by** | **TargetsFi** (`targetsfi`) · *Simple targets, efficient returns.* |
 | **Coverage** | **4 Auto-Rotating Live Liquidity Agent Profiles** (*Backpack Perp*, *AMM 1% + TWAP*, *Stonks*, *Thin Pool Veto*) · **34 Curated Solana Assets** (`17` xStocks, `7` Backpack Securities incl. Pre-IPO, `6` Stonks, `4` Treasuries & Gold) + **Any Solana Base58 Mint** |
-| **CoinGecko Layer** | **CoinGecko Analyst Pro Onchain API** (server-side only, public fallback): **Analyst `pools/megafilter` Empirical Calibration (`1,218` real Solana pools)**, Chunked `tokens/multi`, Token Top Pools, Token Security Info, `24H`/`72H`/`7D` Base & Quote-Token OHLCV & Universal Pool Search |
-| **Risk Engine** | **Exact `BigInt` Cents & Basis Points** (`0` IEEE-754 drift · `2,000` randomized fuzz invariants · Quarter-Kelly `0.25 f*` · Discrete Almgren-Chriss TWAP · `100`-Trade Anti-Survivorship Equity Simulator) |
+| **CoinGecko Layer** | **CoinGecko Analyst Pro Onchain API** (server-side only, zero-key public fallback with real 34-asset baseline): **Analyst `pools/megafilter` PAVA Isotonic Calibration (`1,268` unique Solana pools, zero-volume included)**, Chunked `tokens/multi`, Token Top Pools, Token Security Info, `24H`/`72H`/`7D` Base & Quote-Token OHLCV & Universal Pool Search |
+| **Risk Engine** | **Exact `BigInt` Cents & Basis Points** (`0` IEEE-754 drift · Survival-Weighted Risk Budget `f_surv` · Discrete Almgren-Chriss TWAP · `100`-Pool Attrition Stress Test & **Real Pool OHLCV Candle Replay**) |
 | **Architecture** | **Zero-Build** (`0 npm install`, pure Node 18+ ESM + Vanilla HTML/CSS/Pure SVG + Vercel Functions) |
-| **Solana Layer** | **Wallet Standard** (`Phantom`, `Solflare`, `Backpack`, `Brave`) + **Server-Enforced Jupiter Swap v1 Gate** (`HTTP 403` on breach) + **Direct Solscan Token & Pool Verification** + **Free Devnet Memo Proof** |
+| **Solana Layer** | **Wallet Standard** (`Phantom`, `Solflare`, `Backpack`, `Brave`) + **Onchain Mainnet Wallet Balance Sync (`SOL + USDC → $B`)** + **Server-Enforced Jupiter Swap v1 `VersionedTransaction` Builder, Mainnet Validator Pre-Flight & In-App Signing** (`HTTP 403` on breach) + **Free Confirmed Devnet Memo Proof** |
 | **Data Attribution** | **Data powered by CoinGecko API** · Backpack Exchange Perps · Solscan |
 | **License** | Apache-2.0 |
 
@@ -82,14 +82,14 @@ node server.mjs
    - Clean Aevo Command Selector (`[Icon] NVDAx ▾`) resolves **any Solana CA** (Base58 mint or pasted Solscan/Jupiter/DexScreener/Birdeye URL) directly against CoinGecko Onchain (`51M+` tokens) with instant icon, price, TVL, `MCap / FDV`, and 1-click audit.
 3. **Pure SVG Quantitative Analytics (`0 KB` Chart Libraries):**
    - **Interactive `24H` / `72H` / `7D` Pool Price Chart (`Area` & `Candles`):** Quote-token aware (`&token=quote` for pools like `ZEC / ZCAT`) with canonical 1-hour volatility scaling so chart zoom **never mutates $S_{\max}$**.
-   - **Anti-Survivorship Cohort Curve (`<24h → 180d+`)** vs. the `55.0%` veto floor ($p_{\min}$) + **$S_{\max}$ Brake Waterfall**.
-   - **Pre-Trade Capital & Friction Flow Sankey:** Cent-exact `BigInt` cubic-Bézier Sankey diagram conserving `100%` of Bankroll ($B = \text{Protected Vault} + \text{Net Spot Delivered} + \text{AMM/LP Friction}$), showing how the 90% No-Ruin shield and Kelly/AMM brakes protect reinvestable capital.
-   - **100-Trade Anti-Survivorship Equity Curve Simulator:** Deterministic side-by-side replay driven by empirical `expectedPayoffBps` and survival rates from `data/cohorts.json`, comparing *Fixed 25% Unprotected Sizing* vs. *Firewall Pre-Trade*.
+   - **Dual Anti-Survivorship Cohort Curve (`<24h → 180d+`)**: Contrasts **Executable Liquid Tiers ($\ge \$15\text{K}$)** against **Thin Long-Tail Pools ($<\$15\text{K}$)** and the `55.0%` veto floor ($p_{\min}$) + **$S_{\max}$ Brake Waterfall**.
+   - **Pre-Trade Capital & Friction Flow Sankey:** Cent-exact `BigInt` cubic-Bézier Sankey diagram conserving `100%` of Bankroll ($B = \text{Protected Vault} + \text{Net Spot Delivered} + \text{AMM/LP Friction}$), showing how the 90% No-Ruin shield and Survival/AMM brakes protect reinvestable capital.
+   - **100-Pool Attrition Stress Test & Real CoinGecko OHLCV Candle Replay:** Switch between a 100-pool Megafilter long-tail attrition stress test and a **100% real historical OHLCV candle replay** of the audited pool (`0` synthetic PRNG), comparing *Uncapped 25% Sizing* vs. *Firewall Pre-Trade*.
    - **Clickable Constant-Product ($x \cdot y = k$) Slippage Ladder** & **Discrete Almgren-Chriss TWAP Optimizer** (35% permanent + 65% resilient temporary impact vs. exact discrete inventory Timing VaR $\sqrt{T(2K-1)/(6K)}$).
 4. **Physically Capped Execution + Live `Test 403 Breach` (`/api/swap`):**
    - Order numeric input, `25% / 50% / 75% / MAX` pills, and range slider hard-locked at `$0.01` precision to `[0, S_max]`.
    - **1-Click `Test 403 Breach`:** Intentionally sends an unsafe over-cap order to `POST /api/swap` to demonstrate live server **`HTTP 403 Forbidden`** enforcement and display exact AMM slippage loss avoided (`Without Firewall` vs. `With Firewall`).
-   - **Server-Verified Jupiter Swap v1 Quote** (with `BigInt` atomic-to-decimal human-readable output via `tokenDecimals`) + **Free Solana Devnet Memo Proof** via **Solana Wallet Standard** with official wallet icons (auto-checks Devnet SOL balance and attempts airdrop if empty).
+   - **Onchain Mainnet Wallet Sync (`GET /api/wallet`) + In-App Capped Jupiter Swap (`POST /api/swap`):** Sync real `SOL + USDC` Mainnet wallet balance into Bankroll `$B` with 1 click; `/api/swap` runs **Jupiter Swap v1 `VersionedTransaction` assembly + Mainnet validator pre-flight simulation (`simulationSlot` + `computeUnitLimit`)** for direct **in-app wallet signing & broadcast** (plus **Free Confirmed Solana Devnet Memo Proof** for `$0` judge verification).
 5. **1200×630 Verdict SVG Card (`/api/card.svg`), `How It Works`, Collapsed `FAQs` & 1-Click Share on X:**
    - Server-rendered shareable SVG card with live $S_{\max}$, binding brake, empirical survival, SHA-256 digest, and CoinGecko attribution; X share automatically attaches both the deep-link URL and direct `Solscan` token URL.
 
@@ -123,7 +123,7 @@ flowchart LR
 
 All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko.mjs) with `x-cg-pro-api-key` read from environment variables (automatic graceful fallback to CoinGecko's public onchain API, zero client leaks), protected by singleflight promise coalescing, bounded LRU caches (`45s` token / `5m` OHLCV / `10m` info), a `40 req/min` per-IP FIFO rate limiter, and upstream `429` circuit-breaker backoff:
 
-1. **Analyst Exclusive `pools/megafilter` Cohort Calibration (`/onchain/pools/megafilter?networks=solana&sort=pool_created_at_desc`):** Run via [`scripts/calibrate-cohorts.mjs`](scripts/calibrate-cohorts.mjs) (`npm run calibrate`) across **1,218 real Solana pools** (zero synthetic numbers), producing a strictly monotonic empirical survival curve (`97.50%` → `95.65%` → `87.50%` → `79.17%` → `72.46%` → `0.00%`) with verifiable live and dead pool addresses stored in [`data/cohorts.json`](data/cohorts.json). Every slippage ladder, TWAP schedule, and 100-Trade Equity Curve explicitly models **30 bps Solana AMM LP fee + $x \cdot y = k$ execution impact**.
+1. **Analyst Exclusive `pools/megafilter` PAVA Isotonic Calibration (`/onchain/pools/megafilter?networks=solana&sort=pool_created_at_desc`):** Run via [`scripts/calibrate-cohorts.mjs`](scripts/calibrate-cohorts.mjs) (`npm run calibrate`) across **1,268 unique deduplicated Solana pools** with **no minimum-volume exclusion** (zero-volume zombie pools remain in the sample), measuring cross-sectional liveness (`reserve >= $1,000`, `24h vol >= $250`, `buys >= 2`, `sells >= 2`, `24h change > -65%`) with Pool-Adjacent-Violators (PAVA) isotonic pooling (`rawAliveBps` + `isotonicAliveBps`) stored in [`data/cohorts.json`](data/cohorts.json) and zero-key public parity baseline in [`data/catalog-baseline.json`](data/catalog-baseline.json). Every slippage ladder, TWAP schedule, and OHLCV replay explicitly models **30 bps Solana AMM LP fee + $x \cdot y = k$ execution impact**.
 2. **Chunked Multi-Token Prices & Top Pools (`/onchain/networks/solana/tokens/multi/{mints}?include=top_pools`):** Automatically chunks the 34-asset catalog into `<= 30`-mint batches, fetching live USD prices, `decimals`, 24h volumes, and primary pool reserves.
 3. **Single-Token Deep Pool Context (`/onchain/networks/solana/tokens/{mint}?include=top_pools`):** Resolves multi-pool seasoned age (preventing false vetoes on mature assets like `XAUt0` after pool rotation) and detects `base_token` vs. `quote_token` orientation.
 4. **Token Security & Distribution (`/onchain/networks/solana/tokens/{mint}/info`):** Fetches honeypot flags, mint/freeze authorities, GeckoTerminal trust score, top-10 holder concentration, and official token icons.
@@ -139,8 +139,9 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
   - **7 Native Backpack Securities (incl. Pre-IPO):** `MU` ([`MUxEsU...Gay1`](https://solscan.io/token/MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1)), `ANT` *(Anthropic)*, `SPCX` *(SpaceX)*, `SKHY`, `OPENAI`, `DRAM`, `AMD`.
   - **6 Solana Stonks:** `STONK` ([`6GmAFS...UNgx`](https://solscan.io/token/6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx)), `ZCAT` ([`HcRLc9...DeJR`](https://solscan.io/token/HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR)), `RAYCAT`, `PURR`, `SNDK`, `ALLINU`.
   - **4 RWA Treasuries, Gold & Hard Money:** `USDY`, `XAUt0`, `GLDx` ([`Xsv9hR...D3re`](https://solscan.io/token/Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re)), `cbBTC`.
-- **Server-Enforced Jupiter Mainnet Gate (`/api/swap`):** Re-evaluates exact `BigInt` $S_{\max}$ fresh on the server before querying Jupiter Swap v1 (`USDC → Target Mint`), returning `HTTP 403 Forbidden` on any vetoed token or over-cap amount, and formatting `outAmount` into human-readable tokens via `BigInt` + `decimals`.
-- **Free Onchain Risk Receipt (Solana Devnet Memo Program):** Connects via **Solana Wallet Standard** (`Phantom`, `Solflare`, `Backpack`, `Brave`) or legacy providers, checks Devnet SOL balance (auto-requesting airdrop if empty), and seals `FW1|<symbol>|<mint8>|B=<bankroll>|SMAX=<sMax>|<sha256_12>` onto `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` with a Solscan Devnet verification link.
+- **Onchain Mainnet Wallet Balance Sync (`/api/wallet`):** Reads real `SOL` (`getBalance`) and dynamic-decimal `USDC` (`getTokenAccountsByOwner` `jsonParsed`) on Solana Mainnet RPC, values SOL using live CoinGecko spot price, and populates `Bankroll ($B)` in 1 click.
+- **Server-Enforced Jupiter Mainnet Gate, Validator Pre-Flight & In-App Signing (`/api/swap`):** Re-evaluates exact `BigInt` $S_{\max}$ fresh on the server before calling Jupiter Swap v1 (`/quote` + `/swap`), returning `HTTP 403 Forbidden` on any breach, or returning the base64 `VersionedTransaction` + live Mainnet `simulationSlot` and `computeUnitLimit` for direct in-app wallet signing and confirmation.
+- **Free Onchain Risk Receipt (Solana Devnet Memo Program):** Connects via **Solana Wallet Standard** (`Phantom`, `Solflare`, `Backpack`, `Brave`, with `standard:events` account/disconnect listeners) or legacy providers, checks Devnet SOL balance (auto-requesting bounded airdrop if empty), broadcasts and confirms `FW1|<symbol>|<mint8>|B=<bankroll>|SMAX=<sMax>|<sha256_12>` onto `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` using `{ signature, blockhash, lastValidBlockHeight }` confirmation with a Solscan Devnet verification link.
 
 ---
 
@@ -150,12 +151,12 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
 
 | Capability | Built & Tested | Roadmap | Status Today |
 | :--- | :---: | :---: | :--- |
-| **Exact `BigInt` Risk Engine (3 Invariants + Quarter-Kelly `0.25 f*` + Almgren-Chriss TWAP)** | ● | — | ✅ Verified across 2,000 fuzz cases & 8 automated suites (`node tests/verify.mjs`) |
+| **Exact `BigInt` Risk Engine (3 Invariants + Survival Risk Budget `f_surv` + Almgren-Chriss TWAP)** | ● | — | ✅ Verified across 2,000 fuzz cases & automated suites (`node tests/verify.mjs`) |
 | **Live Liquidity Agent (4 Auto-Rotating Profiles with Coin Icons & TVL Telemetry)** | ● | — | ✅ Rotates dynamically as pool TVL changes (unit + live verified) |
-| **34-Asset Sortable Matrix + Backpack Perps + Universal Search + Direct Solscan Links** | ● | — | ✅ `0/34` Matrix-vs-Evaluate mismatches · `base`/`quote` OHLCV accurate |
-| **Live `Test 403 Breach` Simulator + 100-Trade Anti-Survivorship Equity Curve** | ● | — | ✅ Live server `HTTP 403` verification + deterministic pure SVG replay |
-| **Server-Enforced Jupiter Swap v1 Quote + Devnet Memo Proof + 1200×630 SVG Card** | ● | — | ✅ Live on `localhost` & Vercel Serverless (`0 npm install`) |
-| **Atomic In-App Jupiter Swap + Memo Transaction & Native Solana Blink** | — | ● | Planned post-hackathon to bundle capped swap + SHA-256 Memo in 1 signature |
+| **34-Asset Sortable Matrix + Real 24h Sparklines + Backpack Perps + Universal Search** | ● | — | ✅ `0/34` Matrix-vs-Evaluate mismatches (both Pro & Zero-Key Public mode) |
+| **Live `Test 403 Breach` + 100-Pool Attrition Stress Test + Real Pool OHLCV Replay** | ● | — | ✅ Live server `HTTP 403` verification + real CoinGecko candle backtest |
+| **Mainnet Wallet `$B` Sync + In-App Jupiter `VersionedTransaction` Signing + Confirmed Devnet Memo** | ● | — | ✅ Live Mainnet validator pre-flight (`simulationSlot`) + blockhash-confirmed Memo |
+| **Native Solana Actions / Blinks (`actions.json`) for X Feed Execution** | — | ● | Planned post-hackathon extension for direct X feed unfurling |
 
 ---
 
@@ -165,27 +166,29 @@ All requests execute strictly server-side in [`lib/coingecko.mjs`](lib/coingecko
 Firewall Pre-Trade/
 ├── server.mjs               # Zero-dependency Node 18+ static server + API router
 ├── vercel.json              # Vercel rewrites (/api/card.svg) & security headers
-├── package.json             # ESM scripts (`npm start`, `npm test`)
-├── .env.example             # Server-only COINGECKO_API_KEY & SOLANA_DEVNET_RPC_URL template
+├── package.json             # ESM scripts (`npm start`, `npm test`, `npm run calibrate`)
+├── .env.example             # Server-only COINGECKO_API_KEY template
 ├── data/
-│   └── cohorts.json         # Empirical Solana cohorts calibrated from 1,218 CoinGecko Megafilter pools
+│   ├── cohorts.json         # PAVA isotonic Solana cohorts & dual curves from 1,268 unique Megafilter pools
+│   └── catalog-baseline.json# Real 34-asset CoinGecko sparkline/security baseline for zero-key parity
 ├── scripts/
-│   └── calibrate-cohorts.mjs# Reproducible CoinGecko Analyst megafilter calibration script (`npm run calibrate`)
+│   └── calibrate-cohorts.mjs# Reproducible CoinGecko Analyst megafilter & baseline script (`npm run calibrate`)
 ├── docs/
 │   └── screenshots/         # Live application screenshots for GitHub & submission review
 ├── api/
 │   ├── evaluate.js          # GET/POST /api/evaluate -> S_max verdict, OHLCV, TWAP & audit trace
-│   ├── matrix.js            # GET /api/matrix -> 34-asset matrix + 4 Live Liquidity Agent profiles
+│   ├── matrix.js            # GET /api/matrix -> 34-asset matrix + real 24h sparklines + 4 Agent profiles
 │   ├── presets.js           # GET /api/presets -> Live Liquidity Agent profiles (with fallback)
 │   ├── search.js            # GET /api/search -> universal Solana SPL & Token-2022 live search
-│   ├── swap.js              # GET/POST /api/swap -> server-enforced HTTP 403 Jupiter Swap v1 gate
+│   ├── swap.js              # GET/POST /api/swap -> HTTP 403 gate + Jupiter v1 VersionedTransaction & pre-flight
+│   ├── wallet.js            # GET /api/wallet -> Mainnet RPC SOL + dynamic-decimal USDC balance sync
 │   └── card.svg.js          # GET /api/card.svg -> live 1200x630 SVG Verdict Card
 ├── lib/
 │   ├── coingecko.mjs        # Chunked CoinGecko Onchain + Backpack Perps + quote-token OHLCV client
 │   ├── riskEngine.mjs       # Exact BigInt S_max engine, Quarter-Kelly, TWAP & Live Liquidity Agent
 │   ├── jupiter.mjs          # Jupiter Swap v1 quote client
 │   ├── card.mjs             # Pure SVG 1200x630 Verdict Card renderer
-│   └── security.mjs         # Base58 validator, FIFO IP rate limiter, 16KB body cap & headers
+│   └── security.mjs         # True 32-byte Base58 validator, FIFO IP rate limiter, 16KB body cap & CSP/headers
 ├── tests/
 │   └── verify.mjs           # 8-stage E2E verification (2,000 fuzz, Agent rotation, parity & anti-leak)
 └── public/

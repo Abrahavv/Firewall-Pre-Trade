@@ -9,6 +9,15 @@ import {
 } from '../lib/security.mjs';
 
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+
   const rate = checkRateLimit(req);
   applySecurityHeaders(res, rate);
   if (!rate.ok) {
@@ -23,15 +32,29 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (req.method !== 'GET') {
+    res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: 'Method not allowed' }));
+    return;
+  }
+
   try {
     const url = new URL(req.url || '/', 'http://localhost');
     const mint = (url.searchParams.get('mint') || LIVE_PRESETS[0].mint).trim();
-    const bankrollUsd = Number(url.searchParams.get('bankroll') || 25000);
+    const rawBankroll = url.searchParams.get('bankroll');
+    const bankrollUsd = rawBankroll === null || rawBankroll === '' ? 25000 : Number(rawBankroll);
 
     if (!isValidSolanaMint(mint)) {
       res.statusCode = 400;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ error: 'Invalid Solana mint' }));
+      return;
+    }
+    if (!Number.isFinite(bankrollUsd) || bankrollUsd < 10 || bankrollUsd > 10_000_000) {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'bankroll must be between $10 and $10,000,000' }));
       return;
     }
 

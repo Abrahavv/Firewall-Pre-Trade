@@ -1,6 +1,6 @@
 import { fetchSolanaTokenSnapshot } from '../lib/coingecko.mjs';
 import { evaluateFirewall, usdToCentsBigInt } from '../lib/riskEngine.mjs';
-import { fetchJupiterQuote } from '../lib/jupiter.mjs';
+import { fetchJupiterQuote, buildJupiterSwapTransaction } from '../lib/jupiter.mjs';
 import {
   isValidSolanaMint,
   checkRateLimit,
@@ -40,19 +40,24 @@ export default async function handler(req, res) {
     let bankrollUsd = 25000;
     let amountUsd = 0;
     let slippageBps = 50;
+    let userPublicKey = '';
 
     if (req.method === 'POST') {
       const body = await readBoundedJsonBody(req);
       mint = String(body.mint || body.outputMint || '').trim();
-      bankrollUsd = Number(body.bankrollUsd ?? 25000);
+      bankrollUsd = body.bankrollUsd === undefined ? 25000 : Number(body.bankrollUsd);
       amountUsd = Number(body.amountUsd ?? 0);
-      slippageBps = Math.min(300, Math.max(10, Number(body.slippageBps ?? 50)));
+      slippageBps = body.slippageBps === undefined ? 50 : Number(body.slippageBps);
+      userPublicKey = String(body.userPublicKey || '').trim();
     } else if (req.method === 'GET') {
       const url = new URL(req.url || '/', 'http://localhost');
       mint = String(url.searchParams.get('mint') || url.searchParams.get('outputMint') || '').trim();
-      bankrollUsd = Number(url.searchParams.get('bankrollUsd') || 25000);
+      const rawBankroll = url.searchParams.get('bankrollUsd');
+      bankrollUsd = rawBankroll === null || rawBankroll === '' ? 25000 : Number(rawBankroll);
       amountUsd = Number(url.searchParams.get('amountUsd') || 0);
-      slippageBps = Math.min(300, Math.max(10, Number(url.searchParams.get('slippageBps') || 50)));
+      const rawSlip = url.searchParams.get('slippageBps');
+      slippageBps = rawSlip === null || rawSlip === '' ? 50 : Number(rawSlip);
+      userPublicKey = String(url.searchParams.get('userPublicKey') || '').trim();
     } else {
       res.statusCode = 405;
       res.end(JSON.stringify({ error: 'Method not allowed' }));
@@ -64,11 +69,27 @@ export default async function handler(req, res) {
       res.end(JSON.stringify({ error: 'Invalid Solana Base58 mint address' }));
       return;
     }
+    if (userPublicKey && !isValidSolanaMint(userPublicKey)) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'Invalid Solana userPublicKey' }));
+      return;
+    }
+    if (!Number.isFinite(bankrollUsd) || bankrollUsd < 10 || bankrollUsd > 10_000_000) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'bankrollUsd must be between $10 and $10,000,000' }));
+      return;
+    }
     if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 10_000_000) {
       res.statusCode = 400;
       res.end(JSON.stringify({ error: 'amountUsd must be greater than $0' }));
       return;
     }
+    if (!Number.isFinite(slippageBps) || slippageBps < 10 || slippageBps > 300) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: 'slippageBps must be between 10 and 300' }));
+      return;
+    }
+    slippageBps = Math.round(slippageBps);
 
     // Fresh server-side re-verification of S_max before touching Jupiter
     const snapshot = await fetchSolanaTokenSnapshot(mint);
@@ -107,7 +128,9 @@ export default async function handler(req, res) {
 
     // 1 USDC = 1,000,000 atomic units -> 1 cent = 10,000 atomic units (exact BigInt)
     const amountAtomic = (requestedCents * 10_000n).toString();
-    const quote = await fetchJupiterQuote(mint, amountAtomic, slippageBps);
+    const quoteResult = await fetchJupiterQuote(mint, amountAtomic, slippageBps);
+    const swapTxInfo = await buildJupiterSwapTransaction(quoteResult, userPublicKey || null);
+    const { rawQuote, base, ...publicQuote } = quoteResult;
 
     res.statusCode = 200;
     res.end(
@@ -121,7 +144,8 @@ export default async function handler(req, res) {
         tokenSymbol: snapshot.tokenData.symbol,
         tokenDecimals: snapshot.tokenData.decimals,
         solscanUrl: snapshot.tokenData.solscanUrl,
-        quote
+        quote: publicQuote,
+        solanaTx: swapTxInfo
       })
     );
   } catch (err) {

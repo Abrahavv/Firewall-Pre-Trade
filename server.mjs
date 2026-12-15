@@ -8,7 +8,8 @@ import presetsHandler from './api/presets.js';
 import matrixHandler from './api/matrix.js';
 import searchHandler from './api/search.js';
 import cardSvgHandler from './api/card.svg.js';
-import { applySecurityHeaders } from './lib/security.mjs';
+import walletHandler from './api/wallet.js';
+import { applySecurityHeaders, sanitizeErrorMessage } from './lib/security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
@@ -64,35 +65,64 @@ async function serveStatic(reqPath, res) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const p = url.pathname;
+  try {
+    let url;
+    try {
+      url = new URL(req.url || '/', 'http://localhost');
+    } catch {
+      applySecurityHeaders(res);
+      res.statusCode = 400;
+      res.end('Bad Request');
+      return;
+    }
+    const p = url.pathname;
 
-  if (p === '/api/evaluate' || p === '/api/evaluate.js') {
-    await evaluateHandler(req, res);
-    return;
-  }
-  if (p === '/api/swap' || p === '/api/swap.js') {
-    await swapHandler(req, res);
-    return;
-  }
-  if (p === '/api/presets' || p === '/api/presets.js') {
-    await presetsHandler(req, res);
-    return;
-  }
-  if (p === '/api/matrix' || p === '/api/matrix.js') {
-    await matrixHandler(req, res);
-    return;
-  }
-  if (p === '/api/search' || p === '/api/search.js') {
-    await searchHandler(req, res);
-    return;
-  }
-  if (p === '/api/card.svg' || p === '/api/card.svg.js') {
-    await cardSvgHandler(req, res);
-    return;
-  }
+    if (p === '/api/evaluate' || p === '/api/evaluate.js') {
+      await evaluateHandler(req, res);
+      return;
+    }
+    if (p === '/api/swap' || p === '/api/swap.js') {
+      await swapHandler(req, res);
+      return;
+    }
+    if (p === '/api/presets' || p === '/api/presets.js') {
+      await presetsHandler(req, res);
+      return;
+    }
+    if (p === '/api/matrix' || p === '/api/matrix.js') {
+      await matrixHandler(req, res);
+      return;
+    }
+    if (p === '/api/search' || p === '/api/search.js') {
+      await searchHandler(req, res);
+      return;
+    }
+    if (p === '/api/card.svg' || p === '/api/card.svg.js') {
+      await cardSvgHandler(req, res);
+      return;
+    }
+    if (p === '/api/wallet' || p === '/api/wallet.js') {
+      await walletHandler(req, res);
+      return;
+    }
 
-  await serveStatic(p, res);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      applySecurityHeaders(res);
+      res.statusCode = 405;
+      res.end('Method Not Allowed');
+      return;
+    }
+    await serveStatic(p, res);
+  } catch (err) {
+    if (!res.headersSent) {
+      applySecurityHeaders(res);
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: sanitizeErrorMessage(err) }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  }
 });
 
 server.listen(PORT, () => {
